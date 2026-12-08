@@ -6,12 +6,16 @@
   "description": "BBS-door RPG on CardputerZero",
   "store": {
     "summary": "BBS-door RPG. One hero climbs the inner planets.",
-    "description": "Sol Ascent is a Legend of the Red Dragon style door game for the CardputerZero. This build opens on the title screen. Saves, when the game grows them, live in ~/.config/sol-ascent/.",
+    "description": "Sol Ascent is a Legend of the Red Dragon style door game for the CardputerZero. Make one hero, rest at the waystation, and fight through Mercury floor 1. Floor 2 stays locked. Saves live in ~/.config/sol-ascent/.",
     "categories": [
       "Games"
     ],
     "screenshots": [
-      "screenshots/title.png"
+      "screenshots/title.png",
+      "screenshots/class.png",
+      "screenshots/hub.png",
+      "screenshots/combat.png",
+      "screenshots/totem.png"
     ],
     "icon": "assets/sol-ascent.png",
     "license": "MIT",

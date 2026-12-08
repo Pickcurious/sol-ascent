@@ -1,8 +1,23 @@
 # Sol Ascent
 
-A BBS-door RPG for the M5Stack CardputerZero, in the vein of Legend of the Red Dragon. This build is the store scaffold: it opens on a title screen and leaves the framebuffer blank when it exits.
+A BBS-door RPG for the M5Stack CardputerZero, in the vein of Legend of the Red Dragon. One hero. Twenty fights a day. Mercury has two floors; this slice is floor 1, and the door to floor 2 is locked.
 
 The device is a Raspberry Pi CM0 running Raspberry Pi OS. APPLaunch starts the app. Drawing goes to the Linux framebuffer (`/dev/fb0`, or `APPLAUNCH_LINUX_FBDEV_DEVICE`). Keys come from evdev, preferring `/dev/input/cardputer-zero-internal`.
+
+## Play
+
+The title offers **New game**, **Continue**, and **Quit**. A new hero is letters only, then one of four callings:
+
+- **Vanguard**, a tank. Juggernaut toughness, high defense.
+- **Engineer**, an inventor. Tools, and a second tonic.
+- **Palmer the Star-Seer**, a mage. Hard hit, thin hide.
+- **Wedge**, a thief and pirate. Light fingers, and she runs well.
+
+The waystation heals for 10 gold, shows stats, saves, and opens the Mercury portal. On floor 1 you can explore, search, climb back, or try the locked door. Explore sometimes starts a fight. A fight spends one of the day's 20 fights. The count resets when the local date changes. Search can turn up a hidden tiki totem. It is not sitting in the open.
+
+Combat is attack, defend, run, or a tonic. One enemy, the Brass Scarab, has an ASCII portrait. Winning pays gold and XP. Enough XP raises level, hit points, attack, and defense. If you drop, the dock hauls you back with half your gold.
+
+**Save** writes `~/.config/sol-ascent/save.json` by replacing a temp file in that directory. The game also banks a save when the hero is created, when you heal, when a fight ends, when you take the totem, and when you climb back to the dock. `SOL_ASCENT_SAVE` can point at a different file, or at a directory that should contain `save.json`. A damaged save stays on the title with an error instead of crashing. **Continue** reads that file.
 
 ## Requirements
 
@@ -30,7 +45,9 @@ The install adds each user under `/home` to the `video` and `input` groups. That
 
 ## Keys
 
-Hold **ESC** to leave the app. The framebuffer is cleared on the way out.
+**F** / **X** and the arrow keys move a menu. **Z** and **C** do the same. **OK / Enter** confirms. On the name screen, F, X, Z, and C are letters, Shift makes capitals, and anything that is not a letter is ignored. A short **ESC** goes back one screen. From a fight, that short press tries to run. Hold **ESC** to leave the app. The framebuffer is cleared on the way out.
+
+`SOL_ASCENT_INPUT` can point at a different evdev node.
 
 ## Build
 
@@ -41,7 +58,7 @@ sudo apt install python3 dpkg-dev
 ./packaging/build-deb.sh
 ```
 
-The script runs the self-test, writes `screenshots/title.png` at 320×170, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_0.1.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
+The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_0.1.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
 
 ## Uninstall
 
@@ -50,8 +67,10 @@ sudo apt remove sol-ascent
 systemctl --user restart APPLaunch
 ```
 
+`~/.config/sol-ascent/` is left in place.
+
 Screenshots in `screenshots/` are frames the app renders at 320×170. They were not captured on a CardputerZero.
 
 ## Hardware notes
 
-The framebuffer path accepts 16 bpp and 32 bpp and reads the channel offsets from the driver. RGB565 is the expected 16 bpp layout on the ST7789, and it is unconfirmed until the package is opened on a device. Menus in later builds accept arrow key codes and the bare F / X / Z / C keys. Which codes Fn+arrow actually emits on the TCA8418 is also unconfirmed on hardware. `SOL_ASCENT_INPUT` can point at a different evdev node.
+The framebuffer path accepts 16 bpp and 32 bpp and reads the channel offsets from the driver. RGB565 is the expected 16 bpp layout on the ST7789, and it is unconfirmed until the package is opened on a device. Menus accept arrow key codes (`KEY_UP` 103, `KEY_DOWN` 108, `KEY_LEFT` 105, `KEY_RIGHT` 106) and the bare F / X / Z / C keys. Which codes Fn+arrow actually emits on the TCA8418 is unconfirmed on hardware. If Fn+arrow does nothing, F and X still move menus.
