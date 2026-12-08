@@ -1,0 +1,22 @@
+name: Build arm64 deb
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dpkg-deb
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev
+      - name: Build package and screenshots
+        run: ./packaging/build-deb.sh
+      - name: Upload deb and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: sol-ascent-arm64
+          path: |
+            dist/*.deb
+            screenshots/*.png

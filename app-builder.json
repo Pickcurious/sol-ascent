@@ -1,0 +1,34 @@
+{
+  "app_name": "Sol Ascent",
+  "package_name": "sol-ascent",
+  "version": "0.1.0-1",
+  "bin_name": "sol-ascent",
+  "description": "BBS-door RPG on CardputerZero",
+  "store": {
+    "summary": "BBS-door RPG. One hero climbs the inner planets.",
+    "description": "Sol Ascent is a Legend of the Red Dragon style door game for the CardputerZero. This build opens on the title screen. Saves, when the game grows them, live in ~/.config/sol-ascent/.",
+    "categories": [
+      "Games"
+    ],
+    "screenshots": [
+      "screenshots/title.png"
+    ],
+    "icon": "assets/sol-ascent.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/Pickcurious/sol-ascent",
+    "author": {
+      "github": "Pickcurious",
+      "display_name": "Patrick Danton"
+    },
+    "share_code": "SOLA",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": false,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  }
+}
