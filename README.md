@@ -13,7 +13,7 @@ The title offers **New game**, **Continue**, and **Quit**. A new hero is letters
 - **Palmer the Star-Seer**, a mage. Hard hit, thin hide.
 - **Wedge**, a thief and pirate. Light fingers, and she runs well.
 
-The waystation heals for 10 gold, shows stats, saves, and opens the Mercury portal. On floor 1 you can explore, search, climb back, or try the locked door. Explore sometimes starts a fight. A fight spends one of the day's 20 fights. The count resets when the local date changes. Search can turn up a hidden tiki totem. It is not sitting in the open.
+The waystation heals for 10 gold, shows stats, saves, and opens the Mercury portal. Floor 1 is a small maze you walk in first person, Bard's Tale style. **F** or up steps forward. **Z** or left turns left. **C** or right turns right. **X** or down turns around. **S** searches the square you are standing on. **M** shows the squares you have visited. A forward step can start a fight, and a fight spends one of the day's 20. The count resets when the local date changes. The tiki totem is on one square and only appears if you search there. Stairs climb back to the dock. The door to floor 2 is locked. The save remembers the square, the facing, and the visited map. An older save without that map starts at the Mercury entrance.
 
 Combat is attack, defend, run, or a tonic. One enemy, the Brass Scarab, has an ASCII portrait. Winning pays gold and XP. Enough XP raises level, hit points, attack, and defense. If you drop, the dock hauls you back with half your gold.
 
@@ -31,13 +31,13 @@ The package depends only on `python3`. It draws on the framebuffer and reads the
 `USER` is the username from the first-boot wizard.
 
 ```bash
-scp dist/sol-ascent_0.1.0-1_arm64.deb USER@DEVICE:/tmp/
+scp dist/sol-ascent_0.2.0-1_arm64.deb USER@DEVICE:/tmp/
 ssh USER@DEVICE
-sudo apt install /tmp/sol-ascent_0.1.0-1_arm64.deb
+sudo apt install /tmp/sol-ascent_0.2.0-1_arm64.deb
 systemctl --user restart APPLaunch
 ```
 
-From the directory that contains the file, `sudo apt install ./sol-ascent_0.1.0-1_arm64.deb` also works.
+From the directory that contains the file, `sudo apt install ./sol-ascent_0.2.0-1_arm64.deb` also works.
 
 The install adds each user under `/home` to the `video` and `input` groups. That applies on the next login. If the screen stays black or keys do nothing, reboot once, then open the app again.
 
@@ -45,7 +45,7 @@ The install adds each user under `/home` to the `video` and `input` groups. That
 
 ## Keys
 
-**F** / **X** and the arrow keys move a menu. **Z** and **C** do the same. **OK / Enter** confirms. On the name screen, F, X, Z, and C are letters, Shift makes capitals, and anything that is not a letter is ignored. A short **ESC** goes back one screen. From a fight, that short press tries to run. Hold **ESC** to leave the app. The framebuffer is cleared on the way out.
+On a menu, **F** / **X** and the arrow keys move the selection. **Z** and **C** do the same. **OK / Enter** confirms. In the maze, **F** and up step forward, **Z** and left turn left, **C** and right turn right, and **X** and down turn around. **S** searches. **M** opens and closes the automap. On the name screen, F, X, Z, and C are letters, Shift makes capitals, and anything that is not a letter is ignored. A short **ESC** goes back one screen. From a fight, that short press tries to run. Hold **ESC** to leave the app. The framebuffer is cleared on the way out, and the hero is saved.
 
 `SOL_ASCENT_INPUT` can point at a different evdev node.
 
@@ -58,7 +58,7 @@ sudo apt install python3 dpkg-dev
 ./packaging/build-deb.sh
 ```
 
-The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_0.1.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
+The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_0.2.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
 
 ## Uninstall
 

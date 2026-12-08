@@ -14,6 +14,7 @@ import sys
 import zlib
 
 import font
+import mazes
 
 SCREEN_W = 320
 SCREEN_H = 170
@@ -50,6 +51,8 @@ KEY_LEFT = 105
 KEY_RIGHT = 106
 KEY_DOWN = 108
 KEY_PAGEDOWN = 109
+KEY_S = 31
+KEY_M = 50
 KEY_DELETE = 111
 
 SHIFT_KEYS = {KEY_LEFTSHIFT, KEY_RIGHTSHIFT}
@@ -155,6 +158,52 @@ def draw_text(surf, x, y, text, color):
         x += font.CELL_W
 
 
+def draw_line(surf, x0, y0, x1, y1, color):
+    x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
+    dx = abs(x1 - x0)
+    dy = abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx - dy
+    while True:
+        surf.set_px(x0, y0, color)
+        if x0 == x1 and y0 == y1:
+            break
+        twice = 2 * err
+        if twice > -dy:
+            err -= dy
+            x0 += sx
+        if twice < dx:
+            err += dx
+            y0 += sy
+
+
+def draw_circle(surf, cx, cy, radius, color):
+    x = radius
+    y = 0
+    decision = 1 - radius
+    while x >= y:
+        for px, py in (
+            (cx + x, cy + y), (cx + y, cy + x), (cx - y, cy + x), (cx - x, cy + y),
+            (cx - x, cy - y), (cx - y, cy - x), (cx + y, cy - x), (cx + x, cy - y),
+        ):
+            surf.set_px(px, py, color)
+        y += 1
+        if decision < 0:
+            decision += 2 * y + 1
+        else:
+            x -= 1
+            decision += 2 * (y - x) + 1
+
+
+def fill_circle(surf, cx, cy, radius, color):
+    r2 = radius * radius
+    for py in range(cy - radius, cy + radius + 1):
+        for px in range(cx - radius, cx + radius + 1):
+            if (px - cx) * (px - cx) + (py - cy) * (py - cy) <= r2:
+                surf.set_px(px, py, color)
+
+
 def center(text):
     if len(text) > COLS:
         return text[:COLS]
@@ -187,9 +236,8 @@ DAILY_FIGHTS = 20
 HEAL_COST = 10
 NAME_MAX = 12
 TONIC_HEAL = 8
-TOTEM_CHANCE = 35
-ENCOUNTER_CHANCE = 65
-SAVE_VERSION = 1
+STEP_ENCOUNTER = 40
+SAVE_VERSION = 2
 XP_STEP = 20
 
 DOOR_MSG = "Locked. Floor 2's boss still holds the portal key."
@@ -288,7 +336,6 @@ ENEMIES = (
 
 TITLE_MENU = ("New game", "Continue", "Quit")
 HUB_MENU = ("Heal (10 gold)", "View stats", "Save", "Mercury portal")
-FLOOR_MENU = ("Explore", "Search", "Stairs to the dock", "Floor 2 door")
 INT_FIELDS = (
     "level", "xp", "hp", "max_hp", "atk", "def", "gold", "tonics", "run", "fights_used",
 )
@@ -344,6 +391,7 @@ def make_hero(name, class_id, today):
         "totem": False,
         "fights_used": 0,
         "fight_date": today,
+        "maze": mazes.fresh("mercury-1"),
     }
 
 
@@ -383,11 +431,45 @@ def save_file_path():
     return os.path.join(os.path.expanduser("~"), ".config", "sol-ascent", "save.json")
 
 
+def _int_field(value):
+    return not isinstance(value, bool) and isinstance(value, int)
+
+
+def migrate_hero(data):
+    if not isinstance(data, dict):
+        return data
+    version = data.get("version")
+    if version == 1:
+        data = dict(data)
+        data["version"] = SAVE_VERSION
+        if not isinstance(data.get("maze"), dict):
+            data["maze"] = mazes.fresh("mercury-1")
+    return data
+
+
+def validate_maze(maze):
+    if not isinstance(maze, dict) or maze.get("id") not in mazes.FLOORS:
+        raise ValueError("save maze")
+    x, y, facing = maze.get("x"), maze.get("y"), maze.get("facing")
+    if not all(_int_field(value) for value in (x, y, facing)) or not 0 <= facing <= 3:
+        raise ValueError("save maze pos")
+    rows = mazes.rows_of(maze["id"])
+    if not (0 <= y < len(rows) and 0 <= x < len(rows[0])):
+        raise ValueError("save maze pos")
+    if mazes.blocks(mazes.tile(maze["id"], x, y)):
+        raise ValueError("save maze pos")
+    visited = maze.get("visited")
+    if not isinstance(visited, list) or any(not isinstance(item, str) for item in visited):
+        raise ValueError("save visited")
+    return maze
+
+
 def validate_hero(data):
     if not isinstance(data, dict):
         raise ValueError("save is not an object")
     if data.get("version") != SAVE_VERSION:
         raise ValueError("save version")
+    validate_maze(data.get("maze"))
     name = data.get("name")
     if not isinstance(name, str) or not name.isalpha() or not 1 <= len(name) <= NAME_MAX:
         raise ValueError("save name")
@@ -435,7 +517,7 @@ def load_hero(path=None):
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-        return validate_hero(data), None
+        return validate_hero(migrate_hero(data)), None
     except FileNotFoundError:
         return None, "No save yet."
     except (OSError, ValueError, json.JSONDecodeError, KeyError, TypeError):
@@ -471,20 +553,21 @@ def spawn_enemy(spec):
     }
 
 
-def roll_encounter(rng):
-    if rng.randrange(100) >= ENCOUNTER_CHANCE:
-        return None
-    return spawn_enemy(ENEMIES[rng.randrange(len(ENEMIES))])
-
-
-def search_floor(hero, rng):
-    if hero.get("totem"):
-        return "already"
-    if rng.randrange(100) < TOTEM_CHANCE:
+def search_square(state):
+    hero = state["hero"]
+    maze = hero["maze"]
+    here = mazes.tile(maze["id"], maze["x"], maze["y"])
+    if here == "T" and not hero.get("totem"):
         hero["totem"] = True
         hero["max_hp"] += 2
         hero["hp"] += 2
+        state["screen"] = "totem"
+        state["notice"] = ""
         return "totem"
+    if here == "T":
+        state["notice"] = "The niche is empty. You have the totem."
+        return "already"
+    state["notice"] = "You search. Ash and bolts."
     return "nothing"
 
 
@@ -578,9 +661,12 @@ class Board:
         if 0 <= row < ROWS:
             self.bars[row] = BAR
 
-    def paint(self):
+    def paint(self, backdrop=None):
         surf = Surface(SCREEN_W, SCREEN_H)
-        surf.fill(0, 0, SCREEN_W, SCREEN_H, BG)
+        if backdrop:
+            backdrop(surf)
+        else:
+            surf.fill(0, 0, SCREEN_W, SCREEN_H, BG)
         for row, color in self.bars.items():
             y = MARGIN_Y + row * font.CELL_H
             surf.fill(0, y, SCREEN_W, font.CELL_H, color)
@@ -664,22 +750,250 @@ def render_class(state, board):
     footer(board, "F/X move   OK confirm   ESC back")
 
 
+VIEW_X, VIEW_Y, VIEW_W, VIEW_H = 4, 4, 196, 152
+# Insets from the viewport edge at depth 0..3. Depth 0 is the near frame.
+VIEW_INSET = ((2, 2), (34, 26), (60, 46), (78, 58))
+PANEL_X = 208
+
+
+def view_box(depth):
+    ix, iy = VIEW_INSET[depth]
+    return (
+        VIEW_X + ix,
+        VIEW_Y + iy,
+        VIEW_X + VIEW_W - 1 - ix,
+        VIEW_Y + VIEW_H - 1 - iy,
+    )
+
+
+def draw_planet_scene(surf, planet):
+    pal = mazes.PLANETS[planet]
+    horizon = pal["horizon"]
+    surf.fill(0, 0, SCREEN_W, horizon, pal["sky"])
+    surf.fill(0, horizon, SCREEN_W, SCREEN_H - horizon, pal["ground"])
+    sx, sy, radius = pal["sun_at"]
+    fill_circle(surf, sx, sy, radius, pal["sun"])
+    draw_circle(surf, sx, sy, radius + 3, pal["heat"])
+    for px, py in pal["heat_dots"]:
+        surf.set_px(px, py, pal["heat"])
+        surf.set_px(px + 1, py, pal["heat"])
+    surf.fill(0, horizon, SCREEN_W, 2, pal["line"])
+    for cx, cy, radius in pal["craters"]:
+        fill_circle(surf, cx, cy, radius, (14, 7, 5))
+        draw_circle(surf, cx, cy, radius, pal["crater"])
+    surf.fill(0, 104, SCREEN_W, SCREEN_H - 104, (8, 5, 6))
+
+
+def draw_hub_scene(surf):
+    pal = mazes.WAYSTATION
+    surf.fill(0, 0, SCREEN_W, SCREEN_H, pal["night"])
+    surf.fill(18, 8, 284, 52, pal["sky"])
+    fill_circle(surf, 64, 32, 14, pal["sun"])
+    surf.fill(18, 44, 284, 16, pal["ground"])
+    surf.fill(18, 44, 284, 2, pal["sun"])
+    surf.fill(14, 4, 4, 60, pal["frame"])
+    surf.fill(302, 4, 4, 60, pal["frame"])
+    surf.fill(14, 4, 292, 4, pal["frame"])
+    surf.fill(14, 60, 292, 4, pal["frame"])
+    surf.fill(0, 70, SCREEN_W, 3, pal["beam"])
+    surf.fill(40, 70, 3, 100, pal["beam"])
+    surf.fill(276, 70, 3, 100, pal["beam"])
+
+
+def _side_span(box, fraction_top, fraction_bot):
+    x0, y0, x1, y1 = box
+    height = y1 - y0
+    return y0 + height * fraction_top // 5, y1 - height * fraction_bot // 5
+
+
+def draw_side(surf, side, near, far, kind, color, opening):
+    n = view_box(near)
+    f = view_box(far)
+    if side == "L":
+        nx, fx = n[0], f[0]
+    else:
+        nx, fx = n[2], f[2]
+    draw_line(surf, nx, n[1], fx, f[1], color)
+    draw_line(surf, nx, n[3], fx, f[3], color)
+    if kind == "wall":
+        draw_line(surf, nx, n[1], nx, n[3], color)
+        draw_line(surf, fx, f[1], fx, f[3], color)
+        mid_n = (n[1] + n[3]) // 2
+        mid_f = (f[1] + f[3]) // 2
+        draw_line(surf, nx, mid_n, fx, mid_f, color)
+        return
+    top_n, bot_n = _side_span(n, 1, 1)
+    top_f, bot_f = _side_span(f, 1, 1)
+    draw_line(surf, nx, n[1], nx, top_n, color)
+    draw_line(surf, nx, bot_n, nx, n[3], color)
+    draw_line(surf, nx, top_n, fx, top_f, opening)
+    draw_line(surf, nx, bot_n, fx, bot_f, opening)
+    pocket = fx - (8 if side == "L" else -8)
+    draw_line(surf, fx, top_f, pocket, top_f, opening)
+    draw_line(surf, fx, bot_f, pocket, bot_f, opening)
+    draw_line(surf, pocket, top_f, pocket, bot_f, opening)
+
+
+def draw_front(surf, depth, kind, pal):
+    x0, y0, x1, y1 = view_box(depth)
+    color = pal["door"] if kind == "D" else pal["line"]
+    draw_line(surf, x0, y0, x1, y0, color)
+    draw_line(surf, x1, y0, x1, y1, color)
+    draw_line(surf, x1, y1, x0, y1, color)
+    draw_line(surf, x0, y1, x0, y0, color)
+    if kind == "D":
+        pad_x = max(4, (x1 - x0) // 5)
+        pad_y = max(4, (y1 - y0) // 6)
+        draw_line(surf, x0 + pad_x, y0 + pad_y, x1 - pad_x, y0 + pad_y, color)
+        draw_line(surf, x1 - pad_x, y0 + pad_y, x1 - pad_x, y1 - pad_y, color)
+        draw_line(surf, x1 - pad_x, y1 - pad_y, x0 + pad_x, y1 - pad_y, color)
+        draw_line(surf, x0 + pad_x, y1 - pad_y, x0 + pad_x, y0 + pad_y, color)
+    elif kind == "#":
+        mid = (x0 + x1) // 2
+        draw_line(surf, mid, y0, mid, y1, color)
+
+
+def maze_of(hero):
+    maze = hero.get("maze")
+    if not isinstance(maze, dict) or maze.get("id") not in mazes.FLOORS:
+        hero["maze"] = mazes.fresh("mercury-1")
+    return hero["maze"]
+
+
+def draw_corridor(surf, hero):
+    maze = maze_of(hero)
+    floor_id = maze["id"]
+    pal = mazes.PLANETS[mazes.FLOORS[floor_id]["planet"]]
+    surf.fill(VIEW_X, VIEW_Y, VIEW_W, VIEW_H // 2, pal["sky"])
+    surf.fill(VIEW_X, VIEW_Y + VIEW_H // 2, VIEW_W, VIEW_H - VIEW_H // 2, pal["ground"])
+    x, y, facing = maze["x"], maze["y"], maze["facing"]
+    limit = 3
+    front_kind = "."
+    for dist in range(1, 4):
+        nx, ny = mazes.neighbor(x, y, facing, dist, 0)
+        ch = mazes.tile(floor_id, nx, ny)
+        if mazes.blocks(ch):
+            limit = dist
+            front_kind = ch
+            break
+    outer = view_box(0)
+    inner = view_box(limit)
+    draw_line(surf, outer[0], outer[1], inner[0], inner[1], pal["opening"])
+    draw_line(surf, outer[0], outer[3], inner[0], inner[3], pal["opening"])
+    draw_line(surf, outer[2], outer[1], inner[2], inner[1], pal["opening"])
+    draw_line(surf, outer[2], outer[3], inner[2], inner[3], pal["opening"])
+    for dist in range(limit, 0, -1):
+        for side, label in ((-1, "L"), (1, "R")):
+            sx, sy = mazes.neighbor(x, y, facing, dist - 1, side)
+            kind = "open" if not mazes.blocks(mazes.tile(floor_id, sx, sy)) else "wall"
+            draw_side(surf, label, dist - 1, dist, kind, pal["line"], pal["opening"])
+    if mazes.blocks(front_kind) or front_kind == "D":
+        draw_front(surf, limit, front_kind if front_kind == "D" else "#", pal)
+    else:
+        draw_front(surf, limit, ".", pal)
+    frame = view_box(0)
+    draw_line(surf, frame[0], frame[1], frame[2], frame[1], pal["line"])
+    draw_line(surf, frame[2], frame[1], frame[2], frame[3], pal["line"])
+    draw_line(surf, frame[2], frame[3], frame[0], frame[3], pal["line"])
+    draw_line(surf, frame[0], frame[3], frame[0], frame[1], pal["line"])
+
+
+def draw_status_panel(surf, state):
+    hero = state["hero"]
+    maze = maze_of(hero)
+    floor = mazes.FLOORS[maze["id"]]
+    left = fights_left(hero, state_today(state))
+    surf.fill(PANEL_X - 6, 0, SCREEN_W - PANEL_X + 6, SCREEN_H, (6, 8, 14))
+    draw_line(surf, PANEL_X - 6, 0, PANEL_X - 6, SCREEN_H - 1, (70, 78, 96))
+    lines = (
+        (4, floor["title"], AMBER),
+        (16, "HP {}/{}".format(hero["hp"], hero["max_hp"]), GREEN),
+        (28, "Fights {}".format(left), CYAN),
+        (40, "Face " + mazes.FACING_NAME[maze["facing"]], YELLOW),
+    )
+    for y, text, color in lines:
+        draw_text(surf, PANEL_X, y, text[:18], color)
+    notice = state.get("notice") or "The corridor hums."
+    for index, line in enumerate(wrap_text(notice, 18)[:6]):
+        draw_text(surf, PANEL_X, 58 + index * font.CELL_H, line, INK)
+    hint = ("F fwd  Z/C turn", "X about  S search", "M map   ESC dock")
+    for index, line in enumerate(hint):
+        draw_text(surf, PANEL_X, 132 + index * font.CELL_H, line, DIM)
+
+
+def draw_automap(surf, hero):
+    maze = maze_of(hero)
+    floor_id = maze["id"]
+    rows = mazes.rows_of(floor_id)
+    visited = set(maze.get("visited") or [])
+    cell = 14
+    height = len(rows)
+    width = len(rows[0])
+    ox = VIEW_X + (VIEW_W - width * cell) // 2
+    oy = VIEW_Y + (VIEW_H - height * cell) // 2
+    surf.fill(VIEW_X, VIEW_Y, VIEW_W, VIEW_H, (8, 10, 16))
+
+    def known(x, y):
+        if "{},{}".format(x, y) in visited:
+            return True
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            if "{},{}".format(x + dx, y + dy) in visited:
+                return mazes.blocks(mazes.tile(floor_id, x, y))
+        return False
+
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if not known(x, y):
+                continue
+            if mazes.blocks(ch):
+                color = (150, 64, 48) if ch == "D" else (28, 24, 22)
+            elif ch == "X":
+                color = CYAN
+            elif ch == "T" and hero.get("totem"):
+                color = MAGENTA
+            elif x == maze["x"] and y == maze["y"]:
+                color = AMBER
+            else:
+                color = (92, 68, 36)
+            surf.fill(ox + x * cell + 1, oy + y * cell + 1, cell - 2, cell - 2, color)
+    px = ox + maze["x"] * cell + cell // 2
+    py = oy + maze["y"] * cell + cell // 2
+    dx, dy = mazes.DIRS[maze["facing"]]
+    draw_line(surf, px, py, px + dx * 5, py + dy * 5, (255, 244, 210))
+
+
+def render_maze(state):
+    surf = Surface(SCREEN_W, SCREEN_H)
+    surf.fill(0, 0, SCREEN_W, SCREEN_H, (0, 0, 0))
+    draw_corridor(surf, state["hero"])
+    draw_status_panel(surf, state)
+    return surf
+
+
+def render_map(state):
+    surf = Surface(SCREEN_W, SCREEN_H)
+    surf.fill(0, 0, SCREEN_W, SCREEN_H, (0, 0, 0))
+    draw_automap(surf, state["hero"])
+    draw_status_panel(surf, state)
+    draw_text(surf, VIEW_X + 8, VIEW_Y + VIEW_H - 12, "visited squares", DIM)
+    return surf
+
+
 def render_hub(state, board):
     hero = state["hero"]
     spec = class_by_id(hero["class_id"])
     left = fights_left(hero, state_today(state))
-    board.write(1, 0, "WAYSTATION", AMBER)
+    board.write(1, 9, "WAYSTATION", AMBER)
     fights = "fights {}/{}".format(left, DAILY_FIGHTS)
-    board.write(COLS - len(fights), 0, fights, CYAN)
-    board.write(1, 1, "{}  -  {}".format(hero["name"], spec["name"]), INK)
-    board.write(1, 2, "HP {}/{}  ATK {} DEF {}  GP {}".format(
+    board.write(COLS - len(fights), 9, fights, CYAN)
+    board.write(1, 10, "{}  -  {}".format(hero["name"], spec["name"]), INK)
+    board.write(1, 11, "HP {}/{}  ATK {} DEF {}  GP {}".format(
         hero["hp"], hero["max_hp"], hero["atk"], hero["def"], hero["gold"]), GREEN)
-    board.write(1, 3, "-" * (COLS - 2), DIM)
-    write_menu(board, HUB_MENU, state["cursor"], 5)
-    notice = state.get("notice") or "The dock hums. Mercury hangs low."
-    board.write(1, 11, notice[:COLS - 2], YELLOW if state.get("notice") else DIM)
+    write_menu(board, HUB_MENU, state["cursor"], 13)
+    notice = state.get("notice") or "The dock window faces Mercury."
+    board.write(1, 18, notice[:COLS - 2], YELLOW if state.get("notice") else DIM)
     if hero.get("totem"):
-        board.write(1, 12, "Tiki totem warm in the pack.", MAGENTA)
+        board.write(28, 18, "totem", MAGENTA)
     footer(board, "F/X move   OK select   ESC title")
 
 
@@ -697,27 +1011,12 @@ def render_stats(state, board):
         "Gold {}".format(hero["gold"]),
         "Inventory: {}".format(pack),
         "Fights today {}/{}".format(fights_left(hero, state_today(state)), DAILY_FIGHTS),
-        "Mercury floor 1 open. Floor 2 is locked.",
+        "Mercury 1 is a corridor. Floor 2 is locked.",
     )
     board.center_text(0, "STATS", AMBER)
     for index, line in enumerate(lines):
         board.write(2, 2 + index, line[:COLS - 4], INK)
     footer(board, "OK or ESC back")
-
-
-def render_floor(state, board):
-    hero = state["hero"]
-    left = fights_left(hero, state_today(state))
-    board.write(1, 0, "MERCURY FLOOR 1", AMBER)
-    fights = "fights {}".format(left)
-    board.write(COLS - len(fights), 0, fights, CYAN)
-    board.write(1, 1, "Cinders, brass, and a low sun.", DIM)
-    write_menu(board, FLOOR_MENU, state["cursor"], 3)
-    for index, line in enumerate(state.get("log", [])[-3:]):
-        board.write(1, 9 + index, line[:COLS - 2], INK)
-    if state.get("notice"):
-        board.write(1, 13, state["notice"][:COLS - 2], YELLOW)
-    footer(board, "F/X move   OK select   ESC dock")
 
 
 def render_combat(state, board):
@@ -752,8 +1051,13 @@ def render_message(state, board):
 
 
 def render(state):
-    board = Board()
     screen = state.get("screen")
+    if screen in ("maze", "floor") and state.get("hero"):
+        return render_maze(state)
+    if screen == "map" and state.get("hero"):
+        return render_map(state)
+    board = Board()
+    backdrop = None
     if screen == "message":
         render_message(state, board)
     elif screen == "name":
@@ -762,17 +1066,19 @@ def render(state):
         render_class(state, board)
     elif screen == "hub" and state.get("hero"):
         render_hub(state, board)
+        backdrop = draw_hub_scene
     elif screen == "stats" and state.get("hero"):
         render_stats(state, board)
-    elif screen == "floor" and state.get("hero"):
-        render_floor(state, board)
     elif screen == "combat" and state.get("hero") and state.get("enemy"):
         render_combat(state, board)
+        planet = mazes.FLOORS[maze_of(state["hero"])["id"]]["planet"]
+        backdrop = lambda surf, planet=planet: draw_planet_scene(surf, planet)
     elif screen == "totem":
         render_totem(state, board)
+        backdrop = lambda surf: draw_planet_scene(surf, "mercury")
     else:
         render_title(state, board)
-    return board.paint()
+    return board.paint(backdrop)
 
 
 def new_state():
@@ -905,10 +1211,11 @@ def on_hub_key(state, code):
         if bank(state):
             state["notice"] = "Saved."
         return True
-    state["screen"] = "floor"
+    maze_of(hero)
+    state["screen"] = "maze"
     state["cursor"] = 0
-    state["notice"] = ""
-    state["log"] = ["The portal opens onto Mercury."]
+    state["notice"] = "Hot air. The walls are brass."
+    state["log"] = []
     return True
 
 
@@ -919,59 +1226,87 @@ def on_stats_key(state, code):
     return False
 
 
-def on_floor_key(state, code):
-    delta = menu_delta(code)
-    if delta:
-        state["notice"] = ""
-        return move_cursor(state, delta, len(FLOOR_MENU))
-    if code == KEY_ESC:
-        state["screen"] = "hub"
-        state["cursor"] = 0
-        state["notice"] = "Back on the dock."
-        return True
-    if code not in CONFIRM_KEYS:
-        return False
-    item = FLOOR_MENU[state["cursor"]]
+def begin_fight(state, foe):
+    state["enemy"] = foe
+    state["screen"] = "combat"
+    state["cursor"] = 0
+    state["log"] = ["A {} stirs.".format(foe["name"])]
+    state["notice"] = state["log"][0]
+    bank(state)
+
+
+def step_forward(state):
     hero = state["hero"]
-    today = state_today(state)
-    if item == "Explore":
-        if fights_left(hero, today) <= 0:
-            state["notice"] = DAY_MSG
-            return True
-        foe = roll_encounter(state["rng"])
-        if foe is None:
-            push_log(state, "Quiet cinders. Nothing moves.")
-            state["notice"] = ""
-            return True
-        if not spend_fight(hero, today):
-            state["notice"] = DAY_MSG
-            return True
-        state["enemy"] = foe
-        state["screen"] = "combat"
-        state["cursor"] = 0
-        state["log"] = ["A {} stirs.".format(foe["name"])]
-        state["notice"] = ""
+    maze = maze_of(hero)
+    nx, ny = mazes.neighbor(maze["x"], maze["y"], maze["facing"])
+    ch = mazes.tile(maze["id"], nx, ny)
+    if ch == "D":
+        state["notice"] = DOOR_MSG
         return True
-    if item == "Search":
-        found = search_floor(hero, state["rng"])
-        if found == "totem":
-            state["screen"] = "totem"
-            state["notice"] = ""
-            bank(state)
-            return True
-        if found == "already":
-            state["notice"] = "The niche is empty. You have the totem."
-            return True
-        state["notice"] = "Ash, bolts, and no totem."
+    if mazes.blocks(ch):
+        state["notice"] = "A brass wall."
         return True
-    if item.startswith("Stairs"):
+    maze["x"], maze["y"] = nx, ny
+    mazes.mark_visited(maze, nx, ny)
+    if ch == "X":
         state["screen"] = "hub"
         state["cursor"] = 0
         state["notice"] = "You climb back to the waystation."
         bank(state)
         return True
-    state["notice"] = DOOR_MSG
+    today = state_today(state)
+    if fights_left(hero, today) <= 0:
+        state["notice"] = DAY_MSG
+        return True
+    if state["rng"].randrange(100) >= STEP_ENCOUNTER:
+        state["notice"] = "The heat ticks. Nothing moves."
+        return True
+    if not spend_fight(hero, today):
+        state["notice"] = DAY_MSG
+        return True
+    foe = spawn_enemy(ENEMIES[state["rng"].randrange(len(ENEMIES))])
+    begin_fight(state, foe)
     return True
+
+
+def on_maze_key(state, code):
+    maze = maze_of(state["hero"])
+    if code in (KEY_UP, KEY_F):
+        return step_forward(state)
+    if code in (KEY_LEFT, KEY_Z):
+        maze["facing"] = (maze["facing"] - 1) % 4
+        state["notice"] = "Face " + mazes.FACING_NAME[maze["facing"]]
+        return True
+    if code in (KEY_RIGHT, KEY_C):
+        maze["facing"] = (maze["facing"] + 1) % 4
+        state["notice"] = "Face " + mazes.FACING_NAME[maze["facing"]]
+        return True
+    if code in (KEY_DOWN, KEY_X):
+        maze["facing"] = (maze["facing"] + 2) % 4
+        state["notice"] = "Face " + mazes.FACING_NAME[maze["facing"]]
+        return True
+    if code == KEY_S:
+        found = search_square(state)
+        if found == "totem":
+            bank(state)
+        return True
+    if code == KEY_M:
+        state["screen"] = "map"
+        return True
+    if code == KEY_ESC:
+        state["screen"] = "hub"
+        state["cursor"] = 0
+        state["notice"] = "Back on the dock."
+        bank(state)
+        return True
+    return False
+
+
+def on_map_key(state, code):
+    if code in (KEY_M, KEY_ESC) or code in CONFIRM_KEYS:
+        state["screen"] = "maze"
+        return True
+    return False
 
 
 def on_combat_key(state, code):
@@ -995,7 +1330,7 @@ def on_combat_key(state, code):
         state["cursor"] = 0
         state["notice"] = state["log"][-1] if state["log"] else "You drop."
     else:
-        state["screen"] = "floor"
+        state["screen"] = "maze"
         state["cursor"] = 0
     bank(state)
     return True
@@ -1003,9 +1338,8 @@ def on_combat_key(state, code):
 
 def on_totem_key(state, code):
     if code in CONFIRM_KEYS or code == KEY_ESC:
-        state["screen"] = "floor"
-        state["cursor"] = 1
-        push_log(state, "The tiki totem is yours.")
+        state["screen"] = "maze"
+        state["notice"] = "The tiki totem is yours."
         return True
     return False
 
@@ -1020,8 +1354,10 @@ def on_key(state, code, shift=False, repeat=False):
         return on_hub_key(state, code)
     if screen == "stats":
         return on_stats_key(state, code)
-    if screen == "floor":
-        return on_floor_key(state, code)
+    if screen in ("floor", "maze"):
+        return on_maze_key(state, code)
+    if screen == "map":
+        return on_map_key(state, code)
     if screen == "combat":
         return on_combat_key(state, code)
     if screen == "totem":
@@ -1390,6 +1726,10 @@ def run_device(state):
                 present(info, render(state))
         return 0
     finally:
+        try:
+            bank(state)
+        except OSError:
+            pass
         if info is not None:
             try:
                 blank_framebuffer(info)
@@ -1445,6 +1785,68 @@ def dump_screenshots(directory):
     return title
 
 
+PROOFS = (
+    "corridor-wall.png",
+    "corridor-opening.png",
+    "automap.png",
+    "totem-search.png",
+    "combat-backdrop.png",
+    "hub-backdrop.png",
+)
+
+
+def _posed(x, y, facing, notice, visited=None):
+    hero = _shot_hero()
+    maze = hero["maze"]
+    maze["x"], maze["y"], maze["facing"] = x, y, facing
+    if visited:
+        maze["visited"] = list(visited)
+    else:
+        mazes.mark_visited(maze, x, y)
+    state = new_state()
+    state["hero"] = hero
+    state["screen"] = "maze"
+    state["today"] = "2026-12-08"
+    state["notice"] = notice
+    return state
+
+
+def dump_proofs(directory):
+    os.makedirs(directory, exist_ok=True)
+    wall = _posed(1, 1, 3, "A brass wall.")
+    write_png(os.path.join(directory, "corridor-wall.png"), render(wall))
+
+    opening = _posed(3, 3, 1, "A side hall opens on the left.")
+    write_png(os.path.join(directory, "corridor-opening.png"), render(opening))
+
+    trail = ["1,1", "2,1", "3,1", "3,2", "3,3", "4,3", "5,3"]
+    mapped = _posed(3, 3, 1, "Squares you have walked.", trail)
+    mapped["screen"] = "map"
+    write_png(os.path.join(directory, "automap.png"), render(mapped))
+
+    tx, ty = mazes.find_char("mercury-1", "T")
+    found = _posed(tx, ty, 0, "")
+    found["hero"]["totem"] = True
+    found["hero"]["max_hp"] += 2
+    found["hero"]["hp"] += 2
+    found["screen"] = "totem"
+    write_png(os.path.join(directory, "totem-search.png"), render(found))
+
+    combat = new_state()
+    combat["screen"] = "combat"
+    combat["hero"] = _shot_hero()
+    combat["today"] = "2026-12-08"
+    combat["enemy"] = _shot_scarab()
+    combat["log"] = ["A Brass Scarab stirs."]
+    write_png(os.path.join(directory, "combat-backdrop.png"), render(combat))
+
+    hub = new_state()
+    hub["screen"] = "hub"
+    hub["hero"] = _shot_hero()
+    hub["today"] = "2026-12-08"
+    write_png(os.path.join(directory, "hub-backdrop.png"), render(hub))
+
+
 def png_size(data):
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or data[12:16] != b"IHDR":
         raise AssertionError("not a png")
@@ -1455,7 +1857,7 @@ def _assert_store():
     root = os.path.dirname(HERE)
     manifest = json.load(open(os.path.join(root, "app-builder.json"), encoding="utf-8"))
     assert manifest["package_name"] == "sol-ascent"
-    assert manifest["version"] == "0.1.0-1"
+    assert manifest["version"] == "0.2.0-1"
     assert manifest["bin_name"] == "sol-ascent"
     store = manifest["store"]
     assert len(store["summary"].strip()) <= 80
@@ -1546,6 +1948,29 @@ def self_test():
         assert len(spec["story"]) == 2
         assert all(len(line) <= COLS - 2 for line in spec["story"])
     assert len(DOOR_MSG) <= COLS - 2
+    rows = mazes.MERCURY_1
+    assert len(rows) == 8 and all(len(row) == 8 for row in rows)
+    start = mazes.find_char("mercury-1", "S")
+    seen = set()
+    stack = [start]
+    while stack:
+        cx, cy = stack.pop()
+        if (cx, cy) in seen:
+            continue
+        seen.add((cx, cy))
+        for facing in range(4):
+            nx, ny = mazes.neighbor(cx, cy, facing)
+            if not mazes.blocks(mazes.tile("mercury-1", nx, ny)):
+                stack.append((nx, ny))
+    assert mazes.find_char("mercury-1", "T") in seen
+    assert mazes.find_char("mercury-1", "X") in seen
+    door = mazes.find_char("mercury-1", "D")
+    assert any(
+        (door[0] + ox, door[1] + oy) in seen
+        for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+    )
+    fresh = mazes.fresh("mercury-1")
+    assert (fresh["x"], fresh["y"], fresh["facing"]) == (1, 1, 1)
     for enemy in ENEMIES:
         lines = portrait_lines(enemy)
         assert lines
@@ -1598,13 +2023,17 @@ def self_test():
     assert fights_left(day, "2026-12-09") == DAILY_FIGHTS - 1
     assert day["fight_date"] == "2026-12-09"
 
-    found = set()
-    for seed in range(80):
-        seeker = make_hero("Nyx", "engineer", "2026-12-08")
-        found.add(search_floor(seeker, random.Random(seed)))
-    assert found == {"totem", "nothing"}
-    seeker["totem"] = True
-    assert search_floor(seeker, random.Random(0)) == "already"
+    seeker = make_hero("Nyx", "engineer", "2026-12-08")
+    seeker["maze"]["x"], seeker["maze"]["y"] = 2, 1
+    quiet = new_state()
+    quiet["hero"] = seeker
+    quiet["screen"] = "maze"
+    assert search_square(quiet) == "nothing"
+    tx, ty = mazes.find_char("mercury-1", "T")
+    seeker["maze"]["x"], seeker["maze"]["y"] = tx, ty
+    assert search_square(quiet) == "totem" and seeker["totem"] is True
+    quiet["screen"] = "maze"
+    assert search_square(quiet) == "already"
 
     naming = new_state()
     naming["screen"] = "name"
@@ -1643,6 +2072,14 @@ def self_test():
         for name in SHOTS:
             data = open(os.path.join(tmp, name), "rb").read()
             assert png_size(data) == (SCREEN_W, SCREEN_H), name
+        proof_dir = os.path.join(tmp, "proof")
+        dump_proofs(proof_dir)
+        blobs = []
+        for name in PROOFS:
+            data = open(os.path.join(proof_dir, name), "rb").read()
+            assert png_size(data) == (SCREEN_W, SCREEN_H), name
+            blobs.append(data)
+        assert len(set(blobs)) == len(PROOFS)
 
         previous = os.environ.get("SOL_ASCENT_SAVE")
         os.environ["SOL_ASCENT_SAVE"] = tmp
@@ -1656,6 +2093,51 @@ def self_test():
             assert not os.path.exists(path + ".tmp")
             loaded, err = load_hero()
             assert err is None and loaded == hero
+
+            legacy = dict(hero)
+            legacy["version"] = 1
+            del legacy["maze"]
+            save_hero(legacy)
+            migrated, err = load_hero()
+            assert err is None and migrated["version"] == 2
+            assert migrated["maze"]["id"] == "mercury-1"
+            assert (migrated["maze"]["x"], migrated["maze"]["y"]) == (1, 1)
+
+            walker = make_hero("Nyx", "wedge", "2026-12-08")
+            walk = new_state()
+            walk["hero"] = walker
+            walk["screen"] = "maze"
+            walk["today"] = "2026-12-08"
+            walk["rng"] = Seq([90])
+            assert on_key(walk, KEY_F)
+            assert (walker["maze"]["x"], walker["maze"]["y"]) == (2, 1)
+            assert walk["screen"] == "maze"
+            assert on_key(walk, KEY_Z)
+            assert walker["maze"]["facing"] == 0
+            assert on_key(walk, KEY_C)
+            assert walker["maze"]["facing"] == 1
+            assert on_key(walk, KEY_X)
+            assert walker["maze"]["facing"] == 3
+            walker["maze"]["x"], walker["maze"]["y"], walker["maze"]["facing"] = 1, 1, 3
+            assert on_key(walk, KEY_UP)
+            assert (walker["maze"]["x"], walker["maze"]["y"]) == (1, 1)
+            assert walk["notice"] == "A brass wall."
+            walker["maze"]["x"], walker["maze"]["y"], walker["maze"]["facing"] = 1, 5, 2
+            assert on_key(walk, KEY_F)
+            assert (walker["maze"]["x"], walker["maze"]["y"]) == (1, 5)
+            assert walk["notice"] == DOOR_MSG
+            walker["fights_used"] = DAILY_FIGHTS
+            walker["fight_date"] = "2026-12-08"
+            walker["maze"]["x"], walker["maze"]["y"], walker["maze"]["facing"] = 1, 1, 1
+            assert on_key(walk, KEY_F)
+            assert walk["screen"] == "maze" and walk["notice"] == DAY_MSG
+            assert (walker["maze"]["x"], walker["maze"]["y"]) == (2, 1)
+            walker["fights_used"] = 0
+            walker["maze"]["x"], walker["maze"]["y"] = 1, 1
+            walk["rng"] = Seq([0, 0])
+            assert on_key(walk, KEY_F)
+            assert walk["screen"] == "combat" and walker["fights_used"] == 1
+            assert (walker["maze"]["x"], walker["maze"]["y"]) == (2, 1)
 
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write("{not json")
@@ -1714,7 +2196,7 @@ def self_test():
         elif isinstance(node, ast.ImportFrom) and node.module:
             modules.append(node.module.split(".")[0])
     allowed = {
-        "json", "os", "struct", "sys", "zlib", "font", "fcntl", "mmap",
+        "json", "os", "struct", "sys", "zlib", "font", "mazes", "fcntl", "mmap",
         "select", "signal", "time", "ast", "tempfile", "datetime", "random",
     }
     extra = set(modules) - allowed
