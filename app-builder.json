@@ -1,17 +1,21 @@
 {
   "app_name": "Sol Ascent",
   "package_name": "sol-ascent",
-  "version": "0.1.0-1",
+  "version": "0.2.0-1",
   "bin_name": "sol-ascent",
   "description": "BBS-door RPG on CardputerZero",
   "store": {
     "summary": "BBS-door RPG. One hero climbs the inner planets.",
-    "description": "Sol Ascent is a Legend of the Red Dragon style door game for the CardputerZero. This build opens on the title screen. Saves, when the game grows them, live in ~/.config/sol-ascent/.",
+    "description": "Sol Ascent is a Legend of the Red Dragon style door game for the CardputerZero. Make one hero, rest at the waystation, and walk Mercury floor 1 in a first-person corridor. Search for a hidden totem. Floor 2 stays locked. Saves live in ~/.config/sol-ascent/.",
     "categories": [
       "Games"
     ],
     "screenshots": [
-      "screenshots/title.png"
+      "screenshots/title.png",
+      "screenshots/class.png",
+      "screenshots/hub.png",
+      "screenshots/combat.png",
+      "screenshots/totem.png"
     ],
     "icon": "assets/sol-ascent.png",
     "license": "MIT",

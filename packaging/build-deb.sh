@@ -23,7 +23,7 @@ install -d \
   "$STAGE/$APP/share/images" \
   "$STAGE/$APP/share/sol-ascent"
 
-install -m 0644 src/sol_ascent.py src/font.py "$STAGE/$APP/share/sol-ascent/"
+install -m 0644 src/sol_ascent.py src/font.py src/mazes.py "$STAGE/$APP/share/sol-ascent/"
 install -m 0644 assets/sol-ascent.png "$STAGE/$APP/share/images/sol-ascent.png"
 install -m 0755 packaging/postinst "$STAGE/DEBIAN/postinst"
 
@@ -76,7 +76,7 @@ import tarfile
 deb = sys.argv[1]
 info = subprocess.check_output(["dpkg-deb", "-I", deb], text=True)
 listing = subprocess.check_output(["dpkg-deb", "-c", deb], text=True)
-for field in ("Architecture: arm64", "Depends: python3", "Package: sol-ascent", "Version: 0.1.0-1"):
+for field in ("Architecture: arm64", "Depends: python3", "Package: sol-ascent", "Version: 0.2.0-1"):
     if field not in info:
         raise SystemExit("control missing " + field)
 if "systemd" in listing:
@@ -90,6 +90,7 @@ for path in (
     "./usr/share/APPLaunch/share/images/sol-ascent.png",
     "./usr/share/APPLaunch/share/sol-ascent/sol_ascent.py",
     "./usr/share/APPLaunch/share/sol-ascent/font.py",
+    "./usr/share/APPLaunch/share/sol-ascent/mazes.py",
 ):
     if path not in listing:
         raise SystemExit("missing from deb: " + path)
