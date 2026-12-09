@@ -1,5 +1,8 @@
 # Floor maps for Sol Ascent. Each string is one row.
-# '#' wall, '.' floor, 'S' start, 'T' hidden totem, 'X' stairs out, 'D' locked door.
+# '#' wall, '.' floor, 'S' start, 'T' hidden totem (search only),
+# 'X' stairs, 'D' sealed door, 'B' boss, 'W' dead warrior,
+# 'G' doubloon, 'O' Old Earth glyph stone.
+# Floor 1's D opens after the hero has stepped on floor 1's X.
 # Later floors are another entry in FLOORS. Planets only supply colors.
 
 # Facing 0 north, 1 east, 2 south, 3 west. Vectors are (dx, dy).
@@ -17,11 +20,33 @@ MERCURY_1 = (
     "########",
 )
 
+# 10x10. S faces east into the halls. X is the stair back to floor 1.
+# T, W, G, O, and B are dead ends. B is the Cinder Warden, top right.
+MERCURY_2 = (
+    "##########",
+    "#S......##",
+    "#X######B#",
+    "#........#",
+    "#.#.##.#T#",
+    "#W#.#..###",
+    "###.#....#",
+    "#.#G##.#.#",
+    "#..#...#O#",
+    "##########",
+)
+
 FLOORS = {
     "mercury-1": {
         "planet": "mercury",
         "title": "MERCURY 1",
         "rows": MERCURY_1,
+        "foes": ("rat", "wisp", "scarab"),
+    },
+    "mercury-2": {
+        "planet": "mercury",
+        "title": "MERCURY 2",
+        "rows": MERCURY_2,
+        "foes": ("hound", "knight", "scarab"),
     },
 }
 
