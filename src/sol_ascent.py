@@ -237,7 +237,7 @@ HEAL_COST = 10
 NAME_MAX = 12
 TONIC_HEAL = 8
 STEP_ENCOUNTER = 40
-SAVE_VERSION = 3
+SAVE_VERSION = 4
 XP_STEP = 20
 DOUBLOON_GOLD = 15
 PORTAL_GOAL = 8
@@ -247,8 +247,12 @@ DOOR_MSG = "The seal holds. Find this floor's stairs first."
 DAY_MSG = "The day is spent. Come back tomorrow."
 RELIC_LINE = "The portals were built and placed, not found."
 EGG_LINE = "THE RED DRAGON ATE MY LUNCH"
-VENUS_MSG = "Coming soon. The Venus gate is lit, and shut."
+VENUS_OPEN = "The Venus gate stands open."
+MARS_MSG = "Coming soon. The Mars gate is dark."
 WARDEN_LINE = "THE CINDER WARDEN bars the top of the stair."
+COUNTESS_LINE = "THE VEILED COUNTESS waits where the clouds tear."
+VEIL_LINE = "They were hidden on purpose, so only the stubborn would climb."
+RING_LINE = "An empty ring, waiting for its other half."
 
 CLASSES = (
     {
@@ -325,6 +329,42 @@ KNIGHT_ART = (
     "     \\|    |/",
     "      '----'",
 )
+MITE_ART = (
+    "      .--.",
+    "     ( .. )",
+    "      \\__/",
+    "     _/  \\_",
+)
+LAMPREY_ART = (
+    "      .--.",
+    "     ( oo )",
+    "    /  ||  \\",
+    "     \\ || /",
+    "      '--'",
+)
+SULFUR_ART = (
+    "      [##]",
+    "     /|..|\\",
+    "     | || |",
+    "     | || |",
+    "      '--'",
+)
+VEILWISP_ART = (
+    "       .~.",
+    "      ( . )",
+    "     (  .  )",
+    "      '---'",
+)
+COUNTESS_ART = (
+    "        .-----.",
+    "       / .   . \\",
+    "      |   ___   |",
+    "      |  |   |  |",
+    "     /|  |   |  |\\",
+    "    | |  |   |  | |",
+    "     \\|  |___|  |/",
+    "        | | | |",
+)
 WARDEN_ART = (
     "         \\ | /",
     "        .-***-.",
@@ -382,6 +422,30 @@ ENEMIES = (
         "name": "Slag Knight",
         "hp": 20, "atk": 7, "def": 5, "xp": 16, "gold": 14,
         "art": KNIGHT_ART,
+    },
+    {
+        "id": "mite",
+        "name": "Acid Mite",
+        "hp": 18, "atk": 8, "def": 2, "xp": 16, "gold": 12,
+        "art": MITE_ART,
+    },
+    {
+        "id": "lamprey",
+        "name": "Cloud Lamprey",
+        "hp": 22, "atk": 9, "def": 3, "xp": 18, "gold": 14,
+        "art": LAMPREY_ART,
+    },
+    {
+        "id": "sulfur",
+        "name": "Sulfur Knight",
+        "hp": 26, "atk": 10, "def": 5, "xp": 22, "gold": 16,
+        "art": SULFUR_ART,
+    },
+    {
+        "id": "veilwisp",
+        "name": "Veil Wisp",
+        "hp": 24, "atk": 12, "def": 3, "xp": 24, "gold": 18,
+        "art": VEILWISP_ART,
     },
 )
 
@@ -452,12 +516,15 @@ def make_hero(name, class_id, today):
         "totems": [],
         "doubloons": 0,
         "got_doubloon": False,
-        "glyph_stone": False,
+        "doubloon_floors": [],
+        "glyph_stones": [],
         "portal_keys": [],
         "relics": [],
         "bosses": [],
         "floor1_stairs": False,
+        "stairs_found": [],
         "red_dragon": False,
+        "star_ring_socket": "",
     }
 
 
@@ -525,14 +592,28 @@ def migrate_hero(data):
     data["totems"] = totems
     data["doubloons"] = data.get("doubloons") if _int_field(data.get("doubloons")) else 0
     data["got_doubloon"] = bool(data.get("got_doubloon"))
-    data["glyph_stone"] = bool(data.get("glyph_stone"))
+    stones = list(data.get("glyph_stones") or [])
+    if data.get("glyph_stone") is True and "mercury" not in stones:
+        stones.append("mercury")
+    data["glyph_stones"] = stones
+    pockets = list(data.get("doubloon_floors") or [])
+    if data.get("got_doubloon") and "mercury-2" not in pockets:
+        pockets.append("mercury-2")
+    data["doubloon_floors"] = pockets
     data["portal_keys"] = list(data.get("portal_keys") or [])
     data["relics"] = list(data.get("relics") or [])
     data["bosses"] = list(data.get("bosses") or [])
     data["floor1_stairs"] = bool(data.get("floor1_stairs"))
+    climbed = list(data.get("stairs_found") or [])
+    if data["floor1_stairs"] and "mercury-1" not in climbed:
+        climbed.append("mercury-1")
+    data["stairs_found"] = climbed
     data["red_dragon"] = bool(data.get("red_dragon"))
+    socket = data.get("star_ring_socket")
+    data["star_ring_socket"] = socket if socket in ("", "empty", "fitted") else ""
     data.pop("totem", None)
     data.pop("maze", None)
+    data.pop("glyph_stone", None)
     return data
 
 
@@ -565,14 +646,16 @@ def validate_hero(data):
         validate_maze(maze)
     if data.get("place") not in placed:
         raise ValueError("save maze")
-    for key in ("totems", "portal_keys", "relics", "bosses"):
+    for key in ("totems", "portal_keys", "relics", "bosses", "glyph_stones", "doubloon_floors", "stairs_found"):
         if not _list_of_strings(data.get(key)):
             raise ValueError("save " + key)
     if not _int_field(data.get("doubloons")):
         raise ValueError("save doubloons")
-    for key in ("got_doubloon", "glyph_stone", "floor1_stairs", "red_dragon"):
+    for key in ("got_doubloon", "floor1_stairs", "red_dragon"):
         if not isinstance(data.get(key), bool):
             raise ValueError("save " + key)
+    if data.get("star_ring_socket") not in ("", "empty", "fitted"):
+        raise ValueError("save ring")
     name = data.get("name")
     if not isinstance(name, str) or not name.isalpha() or not 1 <= len(name) <= NAME_MAX:
         raise ValueError("save name")
@@ -665,9 +748,45 @@ def spawn_warden():
         "gold": 40,
         "art": WARDEN_ART,
         "boss": True,
+        "reward": "cinder",
+        "special": "cinder",
+        "title": "CINDER WARDEN",
+        "intro": WARDEN_LINE,
         "charging": False,
         "phase": 0,
     }
+
+
+def spawn_countess():
+    return {
+        "name": "The Veiled Countess",
+        "hp": 48,
+        "max_hp": 48,
+        "atk": 11,
+        "def": 5,
+        "xp": 70,
+        "gold": 55,
+        "art": COUNTESS_ART,
+        "boss": True,
+        "reward": "veil",
+        "special": "veil",
+        "title": "VEILED COUNTESS",
+        "intro": COUNTESS_LINE,
+        "charging": False,
+        "phase": 0,
+        "acid_left": 0,
+        "def_cut": False,
+    }
+
+
+def grant_veil(hero):
+    if "venus" not in hero["portal_keys"]:
+        hero["portal_keys"].append("venus")
+    if "veil-idol" not in hero["relics"]:
+        hero["relics"].append("veil-idol")
+    if "veiled-countess" not in hero["bosses"]:
+        hero["bosses"].append("veiled-countess")
+    hero["star_ring_socket"] = "empty"
 
 
 def grant_cinder(hero):
@@ -679,10 +798,11 @@ def grant_cinder(hero):
         hero["bosses"].append("cinder-warden")
 
 
-def show_banner(state, lines, nxt):
+def show_banner(state, lines, nxt, planet="mercury"):
     state["screen"] = "banner"
     state["banner"] = list(lines)
     state["banner_next"] = nxt
+    state["banner_planet"] = planet
 
 
 def search_square(state):
@@ -718,23 +838,29 @@ def claim_square(state, here):
             EGG_LINE,
         ), "maze")
         return "egg"
-    if here == "G" and not hero["got_doubloon"]:
+    floor_id = maze_of(hero)["id"]
+    if here == "G" and floor_id not in hero["doubloon_floors"]:
+        hero["doubloon_floors"].append(floor_id)
         hero["got_doubloon"] = True
         hero["doubloons"] += 1
         show_banner(state, (
             "A GOLD DOUBLOON",
-            "Tucked in the ash.",
+            "Tucked in a dead end.",
             "It sells for {} gold.".format(DOUBLOON_GOLD),
         ), "maze")
         return "doubloon"
-    if here == "O" and not hero["glyph_stone"]:
-        hero["glyph_stone"] = True
-        show_banner(state, (
-            "OLD EARTH STONE",
-            "A glyph nobody taught you.",
-            "Stones 1 of {}.".format(STONE_GOAL),
-        ), "maze")
-        return "stone"
+    if here == "O":
+        stone = mazes.FLOORS[floor_id]["planet"]
+        if stone not in hero["glyph_stones"]:
+            hero["glyph_stones"].append(stone)
+            number = 2 if stone == "venus" else 1
+            show_banner(state, (
+                "OLD EARTH STONE",
+                "A glyph nobody taught you.",
+                "This one is {} of {}.".format(number, STONE_GOAL),
+                "Stones held: {}.".format(len(hero["glyph_stones"])),
+            ), "maze")
+            return "stone"
     if here == "W":
         state["notice"] = "The warrior has not moved."
         return "seen"
@@ -796,36 +922,7 @@ def apply_combat(hero, enemy, action, rng):
         return logs, "boss" if enemy.get("boss") else "win"
 
     if enemy.get("boss"):
-        if enemy.get("charging"):
-            damage = incoming_damage(enemy["atk"] + 8, hero["def"], rng.randrange(3), defending)
-            enemy["charging"] = False
-            hero["hp"] -= damage
-            logs.append("CINDER FLASH for {}.".format(damage))
-            if hero["hp"] <= 0:
-                hero["hp"] = max(1, hero["max_hp"] // 2)
-                hero["gold"] = hero["gold"] // 2
-                logs.append("You drop. The dock hauls you back.")
-                return logs, "down"
-            return logs, "continue"
-        else:
-            enemy["phase"] = enemy.get("phase", 0) + 1
-            if enemy["phase"] >= 2:
-                enemy["phase"] = 0
-                enemy["charging"] = True
-                logs.append("The Warden draws the sun in.")
-                return logs, "continue"
-            damage = incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), defending)
-            if damage <= 0:
-                logs.append("{} glances off.".format(enemy["name"]))
-            else:
-                logs.append("{} hits for {}.".format(enemy["name"], damage))
-            hero["hp"] -= damage
-            if hero["hp"] <= 0:
-                hero["hp"] = max(1, hero["max_hp"] // 2)
-                hero["gold"] = hero["gold"] // 2
-                logs.append("You drop. The dock hauls you back.")
-                return logs, "down"
-            return logs, "continue"
+        return boss_reply(hero, enemy, defending, rng, logs)
 
     damage = incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), defending)
     hero["hp"] -= damage
@@ -839,6 +936,54 @@ def apply_combat(hero, enemy, action, rng):
         logs.append("You drop. The dock hauls you back.")
         return logs, "down"
     return logs, "continue"
+
+
+def boss_reply(hero, enemy, defending, rng, logs):
+    kind = enemy.get("special", "cinder")
+    if enemy.get("charging"):
+        bonus = 6 if kind == "veil" else 8
+        damage = incoming_damage(enemy["atk"] + bonus, hero["def"], rng.randrange(3), defending)
+        enemy["charging"] = False
+        if kind == "veil":
+            if not enemy.get("def_cut"):
+                hero["def"] = max(0, hero["def"] - 1)
+                enemy["def_cut"] = True
+                logs.append("Your defense thins.")
+            enemy["acid_left"] = 1
+            logs.append("ACID VEIL for {}.".format(damage))
+        else:
+            logs.append("CINDER FLASH for {}.".format(damage))
+        return logs, _finish_hit(hero, logs, damage)
+    if kind == "veil" and enemy.get("acid_left"):
+        damage = max(1, incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), defending) // 2)
+        enemy["acid_left"] = 0
+        logs.append("The acid bites again for {}.".format(damage))
+        return logs, _finish_hit(hero, logs, damage)
+    enemy["phase"] = enemy.get("phase", 0) + 1
+    if enemy["phase"] >= 2:
+        enemy["phase"] = 0
+        enemy["charging"] = True
+        if kind == "veil":
+            logs.append("The Countess lifts her veil.")
+        else:
+            logs.append("The Warden draws the sun in.")
+        return logs, "continue"
+    damage = incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), defending)
+    if damage <= 0:
+        logs.append("{} glances off.".format(enemy["name"]))
+    else:
+        logs.append("{} hits for {}.".format(enemy["name"], damage))
+    return logs, _finish_hit(hero, logs, damage)
+
+
+def _finish_hit(hero, logs, damage):
+    hero["hp"] -= damage
+    if hero["hp"] <= 0:
+        hero["hp"] = max(1, hero["max_hp"] // 2)
+        hero["gold"] = hero["gold"] // 2
+        logs.append("You drop. The dock hauls you back.")
+        return "down"
+    return "continue"
 
 
 def push_log(state, line):
@@ -974,8 +1119,24 @@ def view_box(depth):
     )
 
 
+def draw_venus_scene(surf, pal):
+    horizon = pal["horizon"]
+    surf.fill(0, 0, SCREEN_W, horizon, pal["sky"])
+    for y, height, color in pal["clouds"]:
+        surf.fill(0, y, SCREEN_W, height, color)
+    sx, sy, radius = pal["sun_at"]
+    fill_circle(surf, sx, sy, radius, pal["sun"])
+    draw_circle(surf, sx, sy, radius + 6, pal["heat"])
+    surf.fill(0, horizon, SCREEN_W, SCREEN_H - horizon, pal["ground"])
+    surf.fill(0, horizon, SCREEN_W, 2, pal["line"])
+    surf.fill(0, 104, SCREEN_W, SCREEN_H - 104, (48, 28, 8))
+
+
 def draw_planet_scene(surf, planet):
     pal = mazes.PLANETS[planet]
+    if pal.get("clouds"):
+        draw_venus_scene(surf, pal)
+        return
     horizon = pal["horizon"]
     surf.fill(0, 0, SCREEN_W, horizon, pal["sky"])
     surf.fill(0, horizon, SCREEN_W, SCREEN_H - horizon, pal["ground"])
@@ -1200,6 +1361,8 @@ def hub_items(hero):
         items.append("Sell doubloon")
     if "mercury" in hero.get("portal_keys", []):
         items.append("Venus portal")
+    if "venus" in hero.get("portal_keys", []):
+        items.append("Mars portal")
     return items
 
 
@@ -1219,6 +1382,8 @@ def render_hub(state, board):
     keys = "Keys {}/{}".format(len(hero.get("portal_keys", [])), PORTAL_GOAL)
     if "cinder-glyph" in hero.get("relics", []):
         keys += "  Cinder Glyph"
+    if "veil-idol" in hero.get("relics", []):
+        keys += "  Veil Idol"
     board.write(1, 12, keys[:COLS - 2], CYAN)
     write_menu(board, items, state["cursor"], 13)
     notice = state.get("notice") or "The dock window faces Mercury."
@@ -1246,7 +1411,7 @@ def render_stats(state, board):
         "Fights today {}/{}".format(fights_left(hero, state_today(state)), DAILY_FIGHTS),
         "Keys {}/{}   stones {}/{}".format(
             len(hero.get("portal_keys", [])), PORTAL_GOAL,
-            1 if hero.get("glyph_stone") else 0, STONE_GOAL),
+            len(hero.get("glyph_stones", [])), STONE_GOAL),
         "Floor 1 stairs open the door to floor 2.",
     )
     board.center_text(0, "STATS", AMBER)
@@ -1258,9 +1423,11 @@ def render_stats(state, board):
 def render_combat(state, board):
     hero = state["hero"]
     enemy = state["enemy"]
-    title = "CINDER WARDEN" if enemy.get("boss") else mazes.FLOORS[maze_of(hero)["id"]]["title"]
+    floor = mazes.FLOORS[maze_of(hero)["id"]]
+    title = enemy.get("title") or floor["title"]
     board.write(1, 0, title, AMBER)
-    row = write_art(board, 1, portrait_lines(enemy), YELLOW)
+    ink = (255, 248, 220) if floor["planet"] == "venus" else YELLOW
+    row = write_art(board, 1, portrait_lines(enemy), ink)
     board.center_text(row, enemy["name"], RED)
     row += 1
     board.center_text(row, "HP {}/{}".format(max(enemy["hp"], 0), enemy["max_hp"]), RED)
@@ -1283,18 +1450,20 @@ def render_totem(state, board):
 
 
 def render_banner(state, board):
+    row = 3
     for index, line in enumerate(state.get("banner") or []):
-        row = index + 3
-        if row >= ROWS - 1:
-            break
-        if line in (EGG_LINE, RELIC_LINE):
+        if line in (EGG_LINE, RELIC_LINE, VEIL_LINE, RING_LINE):
             color = YELLOW
         elif index == 0:
             color = AMBER
         else:
             color = INK
-        board.bar(row)
-        board.center_text(row, line, color)
+        for part in wrap_text(line, COLS - 2):
+            if row >= ROWS - 1:
+                return
+            board.bar(row)
+            board.center_text(row, part, color)
+            row += 1
     if state.get("banner") and state["banner"][0] == "OLD EARTH STONE":
         write_art(board, 8, GLYPH_ART, CYAN)
     footer(board, "OK continue")
@@ -1333,7 +1502,8 @@ def render(state):
         backdrop = lambda surf: draw_planet_scene(surf, "mercury")
     elif screen == "banner":
         render_banner(state, board)
-        backdrop = lambda surf: draw_planet_scene(surf, "mercury")
+        planet = state.get("banner_planet") or "mercury"
+        backdrop = lambda surf, planet=planet: draw_planet_scene(surf, planet)
     else:
         render_title(state, board)
     return board.paint(backdrop)
@@ -1480,7 +1650,14 @@ def on_hub_key(state, code):
             bank(state)
         return True
     if item.startswith("Venus"):
-        state["notice"] = VENUS_MSG
+        enter_floor(hero, "venus-1")
+        state["screen"] = "maze"
+        state["cursor"] = 0
+        state["notice"] = "Yellow haze. Acid on the tongue."
+        state["log"] = []
+        return True
+    if item.startswith("Mars"):
+        state["notice"] = MARS_MSG
         return True
     hero["place"] = "mercury-1"
     maze_of(hero)
@@ -1503,7 +1680,7 @@ def begin_fight(state, foe):
     state["screen"] = "combat"
     state["cursor"] = 0
     if foe.get("boss"):
-        state["log"] = [WARDEN_LINE]
+        state["log"] = [foe.get("intro") or WARDEN_LINE]
     else:
         state["log"] = ["A {} stirs.".format(foe["name"])]
     state["notice"] = state["log"][0]
@@ -1519,6 +1696,38 @@ def door_landing(floor_id="mercury-1"):
     return dx, dy, 0
 
 
+def mark_stairs(hero, floor_id):
+    found = hero.setdefault("stairs_found", [])
+    if floor_id not in found:
+        found.append(floor_id)
+    if floor_id == "mercury-1":
+        hero["floor1_stairs"] = True
+
+
+def stairs_open(hero, floor_id):
+    if floor_id in hero.get("stairs_found", []):
+        return True
+    return floor_id == "mercury-1" and bool(hero.get("floor1_stairs"))
+
+
+def next_floor(floor_id):
+    order = ("mercury-1", "mercury-2", "venus-1", "venus-2", "venus-3")
+    if floor_id not in order:
+        return None
+    index = order.index(floor_id)
+    if index + 1 >= len(order):
+        return None
+    return order[index + 1]
+
+
+def upstairs(floor_id):
+    return {
+        "mercury-2": "mercury-1",
+        "venus-2": "venus-1",
+        "venus-3": "venus-2",
+    }.get(floor_id)
+
+
 def enter_floor(hero, floor_id):
     hero.setdefault("mazes", {})
     if floor_id not in hero["mazes"]:
@@ -1532,9 +1741,10 @@ def step_forward(state):
     nx, ny = mazes.neighbor(maze["x"], maze["y"], maze["facing"])
     ch = mazes.tile(maze["id"], nx, ny)
     if ch == "D":
-        if hero.get("floor1_stairs") and maze["id"] == "mercury-1":
-            enter_floor(hero, "mercury-2")
-            state["notice"] = "The seal breaks. Floor 2 breathes heat."
+        nxt = next_floor(maze["id"])
+        if nxt and stairs_open(hero, maze["id"]):
+            enter_floor(hero, nxt)
+            state["notice"] = "The seal breaks."
             bank(state)
             return True
         state["notice"] = DOOR_MSG
@@ -1544,26 +1754,28 @@ def step_forward(state):
         return True
     maze["x"], maze["y"] = nx, ny
     mazes.mark_visited(maze, nx, ny)
-    if ch == "X" and maze["id"] == "mercury-1":
-        hero["floor1_stairs"] = True
-        state["screen"] = "hub"
-        state["cursor"] = 0
-        state["notice"] = "You climb back to the waystation."
+    if ch == "X":
+        mark_stairs(hero, maze["id"])
+        above = upstairs(maze["id"])
+        if above:
+            hero["place"] = above
+            back = maze_of(hero)
+            if "D" in "".join(mazes.rows_of(above)):
+                back["x"], back["y"], back["facing"] = door_landing(above)
+                mazes.mark_visited(back, back["x"], back["y"])
+            state["notice"] = "You climb back up."
+        else:
+            state["screen"] = "hub"
+            state["cursor"] = 0
+            state["notice"] = "You climb back to the waystation."
         bank(state)
-        return True
-    if ch == "X" and maze["id"] == "mercury-2":
-        hero["place"] = "mercury-1"
-        back = maze_of(hero)
-        back["x"], back["y"], back["facing"] = door_landing()
-        mazes.mark_visited(back, back["x"], back["y"])
-        state["notice"] = "You climb back to floor 1."
-        bank(state)
-        return True
-    if ch == "B" and "cinder-warden" not in hero["bosses"]:
-        begin_fight(state, spawn_warden())
         return True
     if ch == "B":
-        state["notice"] = "The Warden's crown is cold ash."
+        boss_id = "veiled-countess" if maze["id"].startswith("venus") else "cinder-warden"
+        if boss_id not in hero["bosses"]:
+            begin_fight(state, spawn_countess() if boss_id == "veiled-countess" else spawn_warden())
+            return True
+        state["notice"] = "The room is quiet now."
         return True
     claimed = claim_square(state, ch)
     if claimed:
@@ -1643,18 +1855,30 @@ def on_combat_key(state, code):
         push_log(state, line)
     if outcome == "continue":
         return True
+    reward = state["enemy"].get("reward")
     state["enemy"] = None
     if outcome == "boss":
-        grant_cinder(state["hero"])
-        show_banner(state, (
-            "THE CINDER WARDEN FALLS",
-            "Mercury portal key is yours.",
-            "Relic: Cinder Glyph.",
-            RELIC_LINE,
-            "Relics are watcher lenses.",
-            "Together they form the Star Latch.",
-            "Keys 1 of {}.".format(PORTAL_GOAL),
-        ), "hub")
+        if reward == "veil":
+            grant_veil(state["hero"])
+            show_banner(state, (
+                "THE VEILED COUNTESS FALLS",
+                "Venus portal key is yours.",
+                "Relic: Veil Idol.",
+                VEIL_LINE,
+                RING_LINE,
+                "Keys {} of {}.".format(len(state["hero"]["portal_keys"]), PORTAL_GOAL),
+            ), "hub", "venus")
+        else:
+            grant_cinder(state["hero"])
+            show_banner(state, (
+                "THE CINDER WARDEN FALLS",
+                "Mercury portal key is yours.",
+                "Relic: Cinder Glyph.",
+                RELIC_LINE,
+                "Relics are watcher lenses.",
+                "Together they form the Star Latch.",
+                "Keys 1 of {}.".format(PORTAL_GOAL),
+            ), "hub")
     elif outcome == "down":
         state["screen"] = "hub"
         state["cursor"] = 0
@@ -1670,7 +1894,10 @@ def on_banner_key(state, code):
     if code in CONFIRM_KEYS or code == KEY_ESC:
         state["screen"] = state.get("banner_next") or "maze"
         state["cursor"] = 0
-        if state["screen"] == "hub" and "mercury" in state["hero"].get("portal_keys", []):
+        keys = state["hero"].get("portal_keys", [])
+        if state["screen"] == "hub" and "venus" in keys:
+            state["notice"] = "The Mars gate is dark."
+        elif state["screen"] == "hub" and "mercury" in keys:
             state["notice"] = "The Venus gate is lit."
         return True
     return False
@@ -2133,6 +2360,10 @@ PROOFS = (
     "cinder-warden.png",
     "cinder-glyph.png",
     "venus-portal.png",
+    "venus-corridor.png",
+    "venus-fight.png",
+    "veiled-countess.png",
+    "veil-idol.png",
 )
 
 
@@ -2195,8 +2426,43 @@ def dump_proofs(directory):
     grant_cinder(hub["hero"])
     hub["today"] = "2026-12-08"
     hub["cursor"] = hub_items(hub["hero"]).index("Venus portal")
-    hub["notice"] = VENUS_MSG
+    hub["notice"] = VENUS_OPEN
     write_png(os.path.join(directory, "venus-portal.png"), render(hub))
+
+    haze = _posed("venus-1", 3, 1, 1, "Yellow haze. The walls sweat.")
+    write_png(os.path.join(directory, "venus-corridor.png"), render(haze))
+
+    mite = new_state()
+    mite["hero"] = _shot_hero()
+    enter_floor(mite["hero"], "venus-1")
+    mite["today"] = "2026-12-08"
+    mite["screen"] = "combat"
+    mite["enemy"] = spawn_enemy(enemy_by_id("lamprey"))
+    mite["log"] = ["A Cloud Lamprey stirs."]
+    write_png(os.path.join(directory, "venus-fight.png"), render(mite))
+
+    countess = new_state()
+    countess["hero"] = _shot_hero()
+    enter_floor(countess["hero"], "venus-3")
+    countess["today"] = "2026-12-08"
+    countess["screen"] = "combat"
+    countess["enemy"] = spawn_countess()
+    countess["log"] = [COUNTESS_LINE]
+    write_png(os.path.join(directory, "veiled-countess.png"), render(countess))
+
+    idol = new_state()
+    idol["hero"] = _shot_hero()
+    grant_cinder(idol["hero"])
+    grant_veil(idol["hero"])
+    show_banner(idol, (
+        "THE VEILED COUNTESS FALLS",
+        "Venus portal key is yours.",
+        "Relic: Veil Idol.",
+        VEIL_LINE,
+        RING_LINE,
+        "Keys {} of {}.".format(len(idol["hero"]["portal_keys"]), PORTAL_GOAL),
+    ), "hub", "venus")
+    write_png(os.path.join(directory, "veil-idol.png"), render(idol))
 
 
 def png_size(data):
@@ -2209,7 +2475,7 @@ def _assert_store():
     root = os.path.dirname(HERE)
     manifest = json.load(open(os.path.join(root, "app-builder.json"), encoding="utf-8"))
     assert manifest["package_name"] == "sol-ascent"
-    assert manifest["version"] == "0.3.0-1"
+    assert manifest["version"] == "0.4.0-1"
     assert manifest["bin_name"] == "sol-ascent"
     store = manifest["store"]
     assert len(store["summary"].strip()) <= 80
@@ -2428,6 +2694,49 @@ def self_test():
     assert guard["portal_keys"] == ["mercury"]
     assert guard["relics"] == ["cinder-glyph"]
     assert guard["bosses"] == ["cinder-warden"]
+    lady = spawn_countess()
+    noble = make_hero("Nyx", "vanguard", "2026-12-08")
+    _logs, outcome = apply_combat(noble, lady, "attack", Seq([0, 0]))
+    assert outcome == "continue" and lady["charging"] is False
+    _logs, outcome = apply_combat(noble, lady, "attack", Seq([0]))
+    assert lady["charging"] is True and any("veil" in line.lower() for line in _logs)
+    defense = noble["def"]
+    _logs, outcome = apply_combat(noble, lady, "defend", Seq([0]))
+    assert lady["acid_left"] == 1 and noble["def"] == defense - 1
+    assert any("ACID VEIL" in line for line in _logs)
+    _logs, outcome = apply_combat(noble, lady, "attack", Seq([0, 0]))
+    assert lady["acid_left"] == 0 and any("bites again" in line for line in _logs)
+    grant_veil(noble)
+    grant_veil(noble)
+    assert noble["portal_keys"] == ["venus"]
+    assert noble["relics"] == ["veil-idol"]
+    assert noble["star_ring_socket"] == "empty"
+    assert VEIL_LINE == "They were hidden on purpose, so only the stubborn would climb."
+    for floor_id, marks in (
+        ("venus-1", "XTGOD"),
+        ("venus-2", "XTGD"),
+        ("venus-3", "XTB"),
+    ):
+        rows = mazes.rows_of(floor_id)
+        assert len(rows) == len(rows[0])
+        seen_v = set()
+        stack = [mazes.find_char(floor_id, "S")]
+        while stack:
+            cx, cy = stack.pop()
+            if (cx, cy) in seen_v or mazes.blocks(mazes.tile(floor_id, cx, cy)):
+                continue
+            seen_v.add((cx, cy))
+            for facing in range(4):
+                stack.append(mazes.neighbor(cx, cy, facing, 1, 0))
+        for mark in marks:
+            spot = mazes.find_char(floor_id, mark)
+            if mark == "D":
+                assert any(
+                    (spot[0] + ox, spot[1] + oy) in seen_v
+                    for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                )
+            else:
+                assert spot in seen_v, (floor_id, mark)
 
     naming = new_state()
     naming["screen"] = "name"
@@ -2494,7 +2803,7 @@ def self_test():
             legacy.pop("place", None)
             save_hero(legacy)
             migrated, err = load_hero()
-            assert err is None and migrated["version"] == 3
+            assert err is None and migrated["version"] == 4
             assert migrated["place"] == "mercury-1"
             assert (migrated["mazes"]["mercury-1"]["x"], migrated["mazes"]["mercury-1"]["y"]) == (1, 1)
             assert "maze" not in migrated
@@ -2508,7 +2817,7 @@ def self_test():
             del v2["place"]
             save_hero(v2)
             migrated, err = load_hero()
-            assert err is None and migrated["version"] == 3
+            assert err is None and migrated["version"] == 4
             assert migrated["totems"] == ["mercury-1"]
             assert "totem" not in migrated and "maze" not in migrated
 

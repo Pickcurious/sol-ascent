@@ -13,7 +13,7 @@ The title offers **New game**, **Continue**, and **Quit**. A new hero is letters
 - **Palmer the Star-Seer**, a mage. Hard hit, thin hide.
 - **Wedge**, a thief and pirate. Light fingers, and she runs well.
 
-The waystation heals for 10 gold, shows stats, saves, and opens the Mercury portal. Floors are walked in first person. **F** or up steps forward. **Z** or left turns left. **C** or right turns right. **X** or down turns around. **S** searches the square you are standing on. **M** shows the squares you have visited. A forward step can start a fight, and a fight spends one of the day's 20. The count resets when the local date changes. Each floor hides one tiki totem, and it only appears if you search that square. Floor 1's sealed door opens after you have stepped on floor 1's stairs. Floor 2 ends at the Cinder Warden. The save remembers both floors, the key, the relic, and what you have found. An older save still opens.
+The waystation heals for 10 gold, shows stats, saves, and opens the Mercury portal. With the Mercury key, the Venus portal is live. After Venus, Mars is listed and still shut. Floors are walked in first person. **F** or up steps forward. **Z** or left turns left. **C** or right turns right. **X** or down turns around. **S** searches the square you are standing on. **M** shows the squares you have visited. A forward step can start a fight, and a fight spends one of the day's 20. The count resets when the local date changes. Each floor hides one tiki totem, and it only appears if you search that square. A floor's sealed door opens after you step on that floor's stairs. Venus has three floors. The Veiled Countess waits at the top of the third. The save remembers each floor, both keys, both relics, and the empty star-ring socket. An older save still opens.
 
 Combat is attack, defend, run, or a tonic. One enemy, the Brass Scarab, has an ASCII portrait. Winning pays gold and XP. Enough XP raises level, hit points, attack, and defense. If you drop, the dock hauls you back with half your gold.
 
@@ -31,13 +31,13 @@ The package depends only on `python3`. It draws on the framebuffer and reads the
 `USER` is the username from the first-boot wizard.
 
 ```bash
-scp dist/sol-ascent_0.3.0-1_arm64.deb USER@DEVICE:/tmp/
+scp dist/sol-ascent_0.4.0-1_arm64.deb USER@DEVICE:/tmp/
 ssh USER@DEVICE
-sudo apt install /tmp/sol-ascent_0.3.0-1_arm64.deb
+sudo apt install /tmp/sol-ascent_0.4.0-1_arm64.deb
 systemctl --user restart APPLaunch
 ```
 
-From the directory that contains the file, `sudo apt install ./sol-ascent_0.3.0-1_arm64.deb` also works.
+From the directory that contains the file, `sudo apt install ./sol-ascent_0.4.0-1_arm64.deb` also works.
 
 The install adds each user under `/home` to the `video` and `input` groups. That applies on the next login. If the screen stays black or keys do nothing, reboot once, then open the app again.
 
@@ -58,7 +58,7 @@ sudo apt install python3 dpkg-dev
 ./packaging/build-deb.sh
 ```
 
-The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_0.3.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
+The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_0.4.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
 
 ## Uninstall
 
