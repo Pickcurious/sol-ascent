@@ -1426,11 +1426,11 @@ def render_combat(state, board):
     floor = mazes.FLOORS[maze_of(hero)["id"]]
     title = enemy.get("title") or floor["title"]
     board.write(1, 0, title, AMBER)
-    ink = (255, 248, 220) if floor["planet"] == "venus" else YELLOW
-    row = write_art(board, 1, portrait_lines(enemy), ink)
-    board.center_text(row, enemy["name"], RED)
+    pal = mazes.PLANETS[floor["planet"]]
+    row = write_art(board, 1, portrait_lines(enemy), pal["art"])
+    board.center_text(row, enemy["name"], pal["label"])
     row += 1
-    board.center_text(row, "HP {}/{}".format(max(enemy["hp"], 0), enemy["max_hp"]), RED)
+    board.center_text(row, "HP {}/{}".format(max(enemy["hp"], 0), enemy["max_hp"]), pal["label"])
     row += 1
     write_menu(board, combat_items(hero), state["cursor"], row)
     board.write(1, 16, "You {}/{}   tonic x{}".format(
@@ -2737,6 +2737,10 @@ def self_test():
                 )
             else:
                 assert spot in seen_v, (floor_id, mark)
+    for planet, pal in mazes.PLANETS.items():
+        assert len(pal["art"]) == 3 and len(pal["label"]) == 3, planet
+    assert sum(mazes.PLANETS["venus"]["art"]) < sum(mazes.PLANETS["venus"]["sky"])
+    assert sum(mazes.PLANETS["venus"]["label"]) < sum(mazes.PLANETS["venus"]["sky"])
 
     naming = new_state()
     naming["screen"] = "name"
