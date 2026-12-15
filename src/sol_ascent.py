@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Sol Ascent, a BBS-door RPG for the M5Stack CardputerZero.
 
-One hero, a waystation, and the first floor of Mercury. The keypad is
-evdev. Short ESC goes back. Holding ESC quits and blanks the framebuffer.
+One hero, a waystation, and the inner planets. The keypad is evdev.
+Short ESC goes back. Holding ESC on the title quits.
 """
 
 import datetime
@@ -54,6 +54,10 @@ KEY_PAGEDOWN = 109
 KEY_S = 31
 KEY_M = 50
 KEY_DELETE = 111
+# CardputerZero linux,keymap2 (Fn layer): Fn+F/X/Z/C are these codes.
+# The Fn key itself is KEY_DVD (0x185). Sym is KEY_CD (0x17f).
+KEY_SYM = 0x17F
+KEY_FN = 0x185
 
 SHIFT_KEYS = {KEY_LEFTSHIFT, KEY_RIGHTSHIFT}
 DELETE_KEYS = {KEY_BACKSPACE, KEY_DELETE}
@@ -1618,7 +1622,8 @@ def on_hub_key(state, code):
     delta = menu_delta(code)
     if delta:
         state["notice"] = ""
-        return move_cursor(state, delta, len(HUB_MENU))
+        items = hub_items(state["hero"]) if state.get("hero") else []
+        return move_cursor(state, delta, len(items) or 1)
     if code == KEY_ESC:
         state["screen"] = "title"
         state["cursor"] = 0
@@ -2205,10 +2210,107 @@ def close_keyboard(kb):
 
 
 def apply_esc(state, held):
-    if held >= ESC_HOLD_SEC:
-        state["quit"] = True
-        return True
+    # Quit only on a finished ESC while the title is up. Anywhere else, ESC goes back.
+    if state.get("screen") in (None, "title"):
+        if held >= ESC_HOLD_SEC:
+            state["quit"] = True
+            return True
+        return False
     return on_key(state, KEY_ESC)
+
+
+# CSI arrows are ESC [ A/B/C/D. A lone ESC is not an arrow and is not a quit by itself.
+_CSI_ARROW = {
+    b"[A": "up", b"[B": "down", b"[C": "right", b"[D": "left",
+    b"OA": "up", b"OB": "down", b"OC": "right", b"OD": "left",
+}
+_CODE_ARROW = {
+    KEY_UP: "up", KEY_DOWN: "down", KEY_LEFT: "left", KEY_RIGHT: "right",
+}
+_ARROW_CODE = {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT}
+_IGNORE_CODES = {KEY_SYM, KEY_FN, 464}
+
+
+class InputDecoder:
+    """Turn evdev codes or ANSI arrow bytes into actions. Unknown input is ignored."""
+
+    def __init__(self):
+        self.buf = bytearray()
+
+    def feed_bytes(self, data):
+        self.buf.extend(data)
+        actions = []
+        while self.buf:
+            if self.buf[0] != 27:
+                del self.buf[0]
+                continue
+            if len(self.buf) < 2:
+                break
+            if self.buf[1] not in (ord("["), ord("O")):
+                del self.buf[0]
+                actions.append("esc")
+                continue
+            if len(self.buf) < 3:
+                break
+            arrow = _CSI_ARROW.get(bytes(self.buf[1:3]))
+            del self.buf[:3]
+            if arrow:
+                actions.append(arrow)
+        return actions
+
+    def flush(self):
+        if bytes(self.buf) == b"\x1b":
+            self.buf.clear()
+            return ["esc"]
+        self.buf.clear()
+        return []
+
+    def feed_event(self, code, value):
+        if value not in (1, 2):
+            return []
+        if code in _IGNORE_CODES or code in SHIFT_KEYS:
+            return []
+        if code in _CODE_ARROW:
+            return [_CODE_ARROW[code]]
+        if code == KEY_ESC:
+            return ["esc"]
+        known = (
+            code in LETTERS or code in DIGITS or code in SYM
+            or code in CONFIRM_KEYS or code in DELETE_KEYS
+            or code in (KEY_S, KEY_M, KEY_SPACE)
+        )
+        if known:
+            return [("key", code)]
+        return []
+
+
+def apply_actions(state, actions, shift=False, repeat=False):
+    changed = False
+    for action in actions:
+        if action == "esc":
+            changed = apply_esc(state, 0) or changed
+            continue
+        if action in _ARROW_CODE:
+            changed = on_key(state, _ARROW_CODE[action], shift, repeat) or changed
+            continue
+        if isinstance(action, tuple) and action[0] == "key":
+            changed = on_key(state, action[1], shift, repeat) or changed
+    return changed
+
+
+def write_crash():
+    import traceback
+
+    path = os.path.join(os.path.dirname(save_file_path()), "crash.log")
+    try:
+        directory = os.path.dirname(path)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            text = traceback.format_exc()
+            fh.write(text if text.endswith("\n") else text + "\n")
+    except OSError:
+        pass
 
 
 def read_key_events(fd, pending):
@@ -2264,35 +2366,43 @@ def run_device(state):
         pending = bytearray()
         esc_down = None
         shifts = set()
+        decoder = InputDecoder()
         while not state["quit"]:
             try:
                 ready, _, _ = select.select([kb["fd"]], [], [], 0.25)
             except InterruptedError:
                 continue
             changed = False
-            if ready:
-                for code, value, when in read_key_events(kb["fd"], pending):
-                    if state["quit"]:
-                        break
-                    if code in SHIFT_KEYS:
-                        if value == 0:
-                            shifts.discard(code)
-                        else:
-                            shifts.add(code)
-                        continue
-                    if code == KEY_ESC:
-                        if value == 1:
-                            esc_down = when
-                        elif value == 0 and esc_down is not None:
-                            changed = apply_esc(state, when - esc_down) or changed
-                            esc_down = None
-                        elif value == 2 and esc_down is not None and when - esc_down >= ESC_HOLD_SEC:
-                            state["quit"] = True
-                        continue
-                    if value in (1, 2):
-                        changed = on_key(state, code, bool(shifts), value == 2) or changed
-            if changed and not state["quit"]:
-                present(info, render(state))
+            try:
+                if ready:
+                    for code, value, when in read_key_events(kb["fd"], pending):
+                        if state["quit"]:
+                            break
+                        if code in SHIFT_KEYS:
+                            if value == 0:
+                                shifts.discard(code)
+                            else:
+                                shifts.add(code)
+                            continue
+                        if code == KEY_ESC:
+                            if value == 1:
+                                esc_down = when
+                            elif value == 0 and esc_down is not None:
+                                changed = apply_esc(state, when - esc_down) or changed
+                                esc_down = None
+                            elif value == 2 and esc_down is not None and when - esc_down >= ESC_HOLD_SEC:
+                                if state.get("screen") in (None, "title"):
+                                    state["quit"] = True
+                            continue
+                        changed = apply_actions(
+                            state, decoder.feed_event(code, value), bool(shifts), value == 2,
+                        ) or changed
+                if changed and not state["quit"]:
+                    present(info, render(state))
+            except Exception:
+                write_crash()
+                state["quit"] = True
+                return 1
         return 0
     finally:
         try:
@@ -2475,7 +2585,7 @@ def _assert_store():
     root = os.path.dirname(HERE)
     manifest = json.load(open(os.path.join(root, "app-builder.json"), encoding="utf-8"))
     assert manifest["package_name"] == "sol-ascent"
-    assert manifest["version"] == "0.4.0-1"
+    assert manifest["version"] == "0.4.1-1"
     assert manifest["bin_name"] == "sol-ascent"
     store = manifest["store"]
     assert len(store["summary"].strip()) <= 80
@@ -2761,6 +2871,65 @@ def self_test():
     assert on_key(naming, KEY_ENTER, False)
     assert naming["screen"] == "class"
 
+    hub = new_state()
+    hub["screen"] = "hub"
+    hub["hero"] = make_hero("Nyx", "wedge", "2026-12-08")
+    hub["cursor"] = 0
+    keys_before = len(hub_items(hub["hero"]))
+    decoder = InputDecoder()
+    assert decoder.feed_bytes(b"\x1b[B") == ["down"]
+    assert apply_actions(hub, ["down"]) is True
+    assert hub["cursor"] == 1 and hub["quit"] is False and hub["screen"] == "hub"
+    assert decoder.feed_bytes(b"\x1b[A\x1b[C\x1b[D") == ["up", "right", "left"]
+    assert apply_actions(hub, ["up"]) is True
+    assert hub["cursor"] == 0 and hub["quit"] is False
+    assert decoder.feed_event(KEY_DOWN, 1) == ["down"]
+    assert decoder.feed_event(KEY_UP, 1) == ["up"]
+    assert decoder.feed_event(KEY_LEFT, 1) == ["left"]
+    assert decoder.feed_event(KEY_RIGHT, 1) == ["right"]
+    assert decoder.feed_event(KEY_FN, 1) == []
+    assert decoder.feed_event(KEY_SYM, 1) == []
+    assert decoder.feed_event(9999, 1) == []
+    assert decoder.feed_event(KEY_UP, 0) == []
+    assert apply_actions(hub, decoder.feed_event(9999, 1)) is False
+    assert hub["quit"] is False and hub["screen"] == "hub"
+    assert decoder.feed_bytes(b"\x1b") == []
+    assert decoder.feed_bytes(b"[A") == ["up"]
+    assert decoder.feed_bytes(b"\x1b[Z") == []
+    assert hub["quit"] is False
+    assert decoder.feed_bytes(b"\x1b") == []
+    assert decoder.flush() == ["esc"]
+    assert apply_actions(hub, ["esc"]) is True
+    assert hub["screen"] == "title" and hub["quit"] is False
+    held = new_state()
+    held["screen"] = "hub"
+    held["hero"] = hub["hero"]
+    assert apply_esc(held, 2.0) is True
+    assert held["screen"] == "title" and held["quit"] is False
+    walk = new_state()
+    walk["hero"] = make_hero("Nyx", "vanguard", "2026-12-08")
+    walk["screen"] = "maze"
+    walk["today"] = "2026-12-08"
+    walk["rng"] = Seq([99])
+    start = (walk["hero"]["mazes"]["mercury-1"]["x"], walk["hero"]["mazes"]["mercury-1"]["y"])
+    assert apply_actions(walk, decoder.feed_event(KEY_UP, 1)) is True
+    moved = (walk["hero"]["mazes"]["mercury-1"]["x"], walk["hero"]["mazes"]["mercury-1"]["y"])
+    assert moved != start and walk["quit"] is False
+    assert keys_before >= 4
+    crash_env = os.environ.get("SOL_ASCENT_SAVE")
+    with tempfile.TemporaryDirectory() as crash_dir:
+        os.environ["SOL_ASCENT_SAVE"] = os.path.join(crash_dir, "save.json")
+        try:
+            raise RuntimeError("arrow-test")
+        except RuntimeError:
+            write_crash()
+        crash_text = open(os.path.join(crash_dir, "crash.log"), encoding="utf-8").read()
+        assert "RuntimeError" in crash_text and "arrow-test" in crash_text
+    if crash_env is None:
+        os.environ.pop("SOL_ASCENT_SAVE", None)
+    else:
+        os.environ["SOL_ASCENT_SAVE"] = crash_env
+
     menu = new_state()
     assert on_key(menu, KEY_X, False)
     assert menu["cursor"] == 1 and menu["screen"] == "title"
@@ -2928,6 +3097,7 @@ def self_test():
     allowed = {
         "json", "os", "struct", "sys", "zlib", "font", "mazes", "fcntl", "mmap",
         "select", "signal", "time", "ast", "tempfile", "datetime", "random",
+        "traceback",
     }
     extra = set(modules) - allowed
     assert not extra, extra
