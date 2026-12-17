@@ -241,7 +241,7 @@ HEAL_COST = 10
 NAME_MAX = 12
 TONIC_HEAL = 8
 STEP_ENCOUNTER = 40
-SAVE_VERSION = 4
+SAVE_VERSION = 5
 XP_STEP = 20
 DOUBLOON_GOLD = 15
 PORTAL_GOAL = 8
@@ -252,11 +252,20 @@ DAY_MSG = "The day is spent. Come back tomorrow."
 RELIC_LINE = "The portals were built and placed, not found."
 EGG_LINE = "THE RED DRAGON ATE MY LUNCH"
 VENUS_OPEN = "The Venus gate stands open."
-MARS_MSG = "Coming soon. The Mars gate is dark."
+MARS_OPEN = "The Mars gate stands open."
+JUPITER_MSG = "Coming soon. The Jupiter gate is dark."
 WARDEN_LINE = "THE CINDER WARDEN bars the top of the stair."
 COUNTESS_LINE = "THE VEILED COUNTESS waits where the clouds tear."
 VEIL_LINE = "They were hidden on purpose, so only the stubborn would climb."
 RING_LINE = "An empty ring, waiting for its other half."
+COLOSSUS_LINE = "THE DUST COLOSSUS fills the rust hall."
+DRAKE_CLASS = {
+    "wedge": "Wedge once sailed with Drake.",
+    "engineer": "The Engineer bought the star-map parts from Drake.",
+    "vanguard": "The Vanguard order branded Drake a deserter.",
+    "palmer": "Palmer had heard Drake's name in the hum.",
+}
+STONE_NO = {"mercury": 1, "venus": 2, "mars": 3}
 
 CLASSES = (
     {
@@ -359,6 +368,44 @@ VEILWISP_ART = (
     "     (  .  )",
     "      '---'",
 )
+JACKAL_ART = (
+    "     /\\__/\\",
+    "    (  ..  )",
+    "     \\_||_/",
+    "      /  \\",
+)
+DEVIL_ART = (
+    "      .~~.",
+    "    ~( .. )~",
+    "     \\ || /",
+    "      '--'",
+)
+SWARM_ART = (
+    "     n  n  n",
+    "    (.)(.)(.)",
+    "     /\\/\\/\\",
+)
+DRONE_ART = (
+    "      [==]",
+    "     /|..|\\",
+    "      [==]",
+    "       ||",
+)
+COLOSSUS_ART = (
+    "       .-------.",
+    "      /  _____  \\",
+    "     |  |     |  |",
+    "     |  |     |  |",
+    "    /|  |_____|  |\\",
+    "   | |    | |    | |",
+    "    \\|    | |    |/",
+    "       _|_|_|_|_",
+)
+HATCH_ART = (
+    "     \\ | /",
+    "      (V)",
+    "     / | \\",
+)
 COUNTESS_ART = (
     "        .-----.",
     "       / .   . \\",
@@ -451,6 +498,30 @@ ENEMIES = (
         "hp": 24, "atk": 12, "def": 3, "xp": 24, "gold": 18,
         "art": VEILWISP_ART,
     },
+    {
+        "id": "jackal",
+        "name": "Rust Jackal",
+        "hp": 28, "atk": 12, "def": 4, "xp": 26, "gold": 18,
+        "art": JACKAL_ART,
+    },
+    {
+        "id": "devil",
+        "name": "Dust Devil",
+        "hp": 30, "atk": 13, "def": 3, "xp": 28, "gold": 20,
+        "art": DEVIL_ART,
+    },
+    {
+        "id": "swarm",
+        "name": "Iron Mite Swarm",
+        "hp": 34, "atk": 11, "def": 6, "xp": 30, "gold": 22,
+        "art": SWARM_ART,
+    },
+    {
+        "id": "drone",
+        "name": "Watcher Drone",
+        "hp": 32, "atk": 14, "def": 5, "xp": 32, "gold": 24,
+        "art": DRONE_ART,
+    },
 )
 
 TITLE_MENU = ("New game", "Continue", "Quit")
@@ -529,6 +600,9 @@ def make_hero(name, class_id, today):
         "stairs_found": [],
         "red_dragon": False,
         "star_ring_socket": "",
+        "earth_clue": False,
+        "items": [],
+        "drake": "",
     }
 
 
@@ -615,6 +689,10 @@ def migrate_hero(data):
     data["red_dragon"] = bool(data.get("red_dragon"))
     socket = data.get("star_ring_socket")
     data["star_ring_socket"] = socket if socket in ("", "empty", "fitted") else ""
+    data["earth_clue"] = bool(data.get("earth_clue"))
+    data["items"] = list(data.get("items") or [])
+    drake = data.get("drake")
+    data["drake"] = drake if drake in ("", "with", "gone") else ""
     data.pop("totem", None)
     data.pop("maze", None)
     data.pop("glyph_stone", None)
@@ -650,16 +728,18 @@ def validate_hero(data):
         validate_maze(maze)
     if data.get("place") not in placed:
         raise ValueError("save maze")
-    for key in ("totems", "portal_keys", "relics", "bosses", "glyph_stones", "doubloon_floors", "stairs_found"):
+    for key in ("totems", "portal_keys", "relics", "bosses", "glyph_stones", "doubloon_floors", "stairs_found", "items"):
         if not _list_of_strings(data.get(key)):
             raise ValueError("save " + key)
     if not _int_field(data.get("doubloons")):
         raise ValueError("save doubloons")
-    for key in ("got_doubloon", "floor1_stairs", "red_dragon"):
+    for key in ("got_doubloon", "floor1_stairs", "red_dragon", "earth_clue"):
         if not isinstance(data.get(key), bool):
             raise ValueError("save " + key)
     if data.get("star_ring_socket") not in ("", "empty", "fitted"):
         raise ValueError("save ring")
+    if data.get("drake") not in ("", "with", "gone"):
+        raise ValueError("save drake")
     name = data.get("name")
     if not isinstance(name, str) or not name.isalpha() or not 1 <= len(name) <= NAME_MAX:
         raise ValueError("save name")
@@ -783,6 +863,64 @@ def spawn_countess():
     }
 
 
+def spawn_colossus():
+    return {
+        "name": "The Dust Colossus",
+        "hp": 58,
+        "max_hp": 58,
+        "atk": 13,
+        "def": 6,
+        "xp": 90,
+        "gold": 70,
+        "art": COLOSSUS_ART,
+        "boss": True,
+        "reward": "dust",
+        "special": "sand",
+        "title": "DUST COLOSSUS",
+        "intro": COLOSSUS_LINE,
+        "charging": False,
+        "phase": 0,
+    }
+
+
+def grant_mars(hero):
+    if "mars" not in hero["portal_keys"]:
+        hero["portal_keys"].append("mars")
+    if "red-reliquary" not in hero["relics"]:
+        hero["relics"].append("red-reliquary")
+    if "dust-colossus" not in hero["bosses"]:
+        hero["bosses"].append("dust-colossus")
+    hero["drake"] = "gone"
+
+
+def drake_line(hero):
+    return DRAKE_CLASS.get(hero.get("class_id"), "Drake's name was already in the book.")
+
+
+def tragedy_lines():
+    return (
+        "THE GATE CLOSES",
+        "The Colossus corners you both.",
+        "Drake shoves you through the gate",
+        "and stays behind.",
+        "You hear it through the closing portal.",
+        "You cannot go back.",
+    )
+
+
+def reliquary_lines(hero):
+    return (
+        "RED RELIQUARY",
+        "Mars portal key is yours.",
+        "Relic: Red Reliquary.",
+        "A ledger of climbers the watchers ended.",
+        "Drake's name is last, logged as scheduled,",
+        "timed to this turn.",
+        drake_line(hero),
+        "Keys {} of {}.".format(len(hero.get("portal_keys", [])), PORTAL_GOAL),
+    )
+
+
 def grant_veil(hero):
     if "venus" not in hero["portal_keys"]:
         hero["portal_keys"].append("venus")
@@ -857,7 +995,7 @@ def claim_square(state, here):
         stone = mazes.FLOORS[floor_id]["planet"]
         if stone not in hero["glyph_stones"]:
             hero["glyph_stones"].append(stone)
-            number = 2 if stone == "venus" else 1
+            number = STONE_NO.get(stone, len(hero["glyph_stones"]))
             show_banner(state, (
                 "OLD EARTH STONE",
                 "A glyph nobody taught you.",
@@ -865,10 +1003,20 @@ def claim_square(state, here):
                 "Stones held: {}.".format(len(hero["glyph_stones"])),
             ), "maze")
             return "stone"
+    if here == "H" and not hero.get("earth_clue"):
+        hero["earth_clue"] = True
+        if "Half Star-Ring" not in hero["items"]:
+            hero["items"].append("Half Star-Ring")
+        show_banner(state, (
+            "A BURIED HATCH",
+            "Half a star-ring, etched (Venus sign).",
+            "It fits an empty ring back on Venus.",
+        ), "maze", "mars")
+        return "hatch"
     if here == "W":
         state["notice"] = "The warrior has not moved."
         return "seen"
-    if here in ("G", "O"):
+    if here in ("G", "O", "H"):
         state["notice"] = "The niche is empty."
         return "seen"
     return None
@@ -891,6 +1039,9 @@ def apply_combat(hero, enemy, action, rng):
         damage = strike_damage(hero["atk"], enemy["def"], rng.randrange(4))
         enemy["hp"] -= damage
         logs.append("You strike for {}.".format(damage))
+        if hero.get("drake") == "with" and enemy["hp"] > 0:
+            enemy["hp"] -= 2
+            logs.append("Drake nicks them for 2.")
     elif action == "defend":
         defending = True
         logs.append("You brace.")
@@ -945,9 +1096,17 @@ def apply_combat(hero, enemy, action, rng):
 def boss_reply(hero, enemy, defending, rng, logs):
     kind = enemy.get("special", "cinder")
     if enemy.get("charging"):
+        enemy["charging"] = False
+        if kind == "sand":
+            if defending:
+                damage = max(1, incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), True) // 2)
+                logs.append("You brace. Sandfall scrapes for {}.".format(damage))
+            else:
+                damage = incoming_damage(enemy["atk"] + 10, hero["def"], rng.randrange(3), False)
+                logs.append("SANDFALL for {}.".format(damage))
+            return logs, _finish_hit(hero, logs, damage)
         bonus = 6 if kind == "veil" else 8
         damage = incoming_damage(enemy["atk"] + bonus, hero["def"], rng.randrange(3), defending)
-        enemy["charging"] = False
         if kind == "veil":
             if not enemy.get("def_cut"):
                 hero["def"] = max(0, hero["def"] - 1)
@@ -969,6 +1128,8 @@ def boss_reply(hero, enemy, defending, rng, logs):
         enemy["charging"] = True
         if kind == "veil":
             logs.append("The Countess lifts her veil.")
+        elif kind == "sand":
+            logs.append("The Colossus lifts a wall of sand.")
         else:
             logs.append("The Warden draws the sun in.")
         return logs, "continue"
@@ -1367,6 +1528,8 @@ def hub_items(hero):
         items.append("Venus portal")
     if "venus" in hero.get("portal_keys", []):
         items.append("Mars portal")
+    if "mars" in hero.get("portal_keys", []):
+        items.append("Jupiter portal")
     return items
 
 
@@ -1388,6 +1551,8 @@ def render_hub(state, board):
         keys += "  Cinder Glyph"
     if "veil-idol" in hero.get("relics", []):
         keys += "  Veil Idol"
+    if "red-reliquary" in hero.get("relics", []):
+        keys += "  Red Reliquary"
     board.write(1, 12, keys[:COLS - 2], CYAN)
     write_menu(board, items, state["cursor"], 13)
     notice = state.get("notice") or "The dock window faces Mercury."
@@ -1405,6 +1570,10 @@ def render_stats(state, board):
         pack += ", doubloon x{}".format(hero["doubloons"])
     if "cinder-glyph" in hero.get("relics", []):
         pack += ", Cinder Glyph"
+    if "Half Star-Ring" in hero.get("items", []):
+        pack += ", Half Star-Ring"
+    if "red-reliquary" in hero.get("relics", []):
+        pack += ", Red Reliquary"
     lines = (
         "{}  -  {}".format(hero["name"], spec["name"]),
         "Level {}   XP {}/{}".format(hero["level"], hero["xp"], hero["level"] * XP_STEP),
@@ -1470,6 +1639,8 @@ def render_banner(state, board):
             row += 1
     if state.get("banner") and state["banner"][0] == "OLD EARTH STONE":
         write_art(board, 8, GLYPH_ART, CYAN)
+    if state.get("banner") and state["banner"][0] == "A BURIED HATCH":
+        write_art(board, 8, HATCH_ART, YELLOW)
     footer(board, "OK continue")
 
 
@@ -1662,7 +1833,27 @@ def on_hub_key(state, code):
         state["log"] = []
         return True
     if item.startswith("Mars"):
-        state["notice"] = MARS_MSG
+        if hero.get("drake") == "":
+            hero["drake"] = "with"
+            show_banner(state, (
+                "DRAKE OF THE DOCK",
+                "A guide in a rust cloak waits.",
+                "Drake offers to climb with you.",
+                "He knows more about the relics",
+                "than he is willing to say.",
+            ), "enter-mars", "mars")
+            bank(state)
+            return True
+        enter_floor(hero, "mars-1")
+        state["screen"] = "maze"
+        state["cursor"] = 0
+        state["notice"] = "Red dust. The air tastes of iron."
+        if hero.get("drake") == "with":
+            state["notice"] = "Red dust. Drake walks at your shoulder."
+        state["log"] = []
+        return True
+    if item.startswith("Jupiter"):
+        state["notice"] = JUPITER_MSG
         return True
     hero["place"] = "mercury-1"
     maze_of(hero)
@@ -1716,13 +1907,13 @@ def stairs_open(hero, floor_id):
 
 
 def next_floor(floor_id):
-    order = ("mercury-1", "mercury-2", "venus-1", "venus-2", "venus-3")
-    if floor_id not in order:
-        return None
-    index = order.index(floor_id)
-    if index + 1 >= len(order):
-        return None
-    return order[index + 1]
+    return {
+        "mercury-1": "mercury-2",
+        "venus-1": "venus-2",
+        "venus-2": "venus-3",
+        "mars-1": "mars-2",
+        "mars-2": "mars-3",
+    }.get(floor_id)
 
 
 def upstairs(floor_id):
@@ -1730,6 +1921,8 @@ def upstairs(floor_id):
         "mercury-2": "mercury-1",
         "venus-2": "venus-1",
         "venus-3": "venus-2",
+        "mars-2": "mars-1",
+        "mars-3": "mars-2",
     }.get(floor_id)
 
 
@@ -1776,9 +1969,14 @@ def step_forward(state):
         bank(state)
         return True
     if ch == "B":
-        boss_id = "veiled-countess" if maze["id"].startswith("venus") else "cinder-warden"
+        bosses = {
+            "mercury-2": ("cinder-warden", spawn_warden),
+            "venus-3": ("veiled-countess", spawn_countess),
+            "mars-3": ("dust-colossus", spawn_colossus),
+        }
+        boss_id, spawn = bosses.get(maze["id"], ("cinder-warden", spawn_warden))
         if boss_id not in hero["bosses"]:
-            begin_fight(state, spawn_countess() if boss_id == "veiled-countess" else spawn_warden())
+            begin_fight(state, spawn())
             return True
         state["notice"] = "The room is quiet now."
         return True
@@ -1786,15 +1984,21 @@ def step_forward(state):
     if claimed:
         bank(state)
         return True
-    if ch in "TSO":
-        state["notice"] = "The heat ticks. Nothing moves."
+    if ch in "TSOH":
+        if hero.get("drake") == "with" and maze["id"].startswith("mars"):
+            state["notice"] = "Drake: The dust remembers who climbed."
+        else:
+            state["notice"] = "The heat ticks. Nothing moves."
         return True
     today = state_today(state)
     if fights_left(hero, today) <= 0:
         state["notice"] = DAY_MSG
         return True
     if state["rng"].randrange(100) >= STEP_ENCOUNTER:
-        state["notice"] = "The heat ticks. Nothing moves."
+        if hero.get("drake") == "with" and maze["id"].startswith("mars") and state["rng"].randrange(4) == 0:
+            state["notice"] = "Drake: The dust remembers who climbed."
+        else:
+            state["notice"] = "The heat ticks. Nothing moves."
         return True
     if not spend_fight(hero, today):
         state["notice"] = DAY_MSG
@@ -1823,7 +2027,7 @@ def on_maze_key(state, code):
         return True
     if code == KEY_S:
         found = search_square(state)
-        if found in ("totem", "egg", "doubloon", "stone"):
+        if found in ("totem", "egg", "doubloon", "stone", "hatch"):
             bank(state)
         return True
     if code == KEY_M:
@@ -1873,6 +2077,9 @@ def on_combat_key(state, code):
                 RING_LINE,
                 "Keys {} of {}.".format(len(state["hero"]["portal_keys"]), PORTAL_GOAL),
             ), "hub", "venus")
+        elif reward == "dust":
+            grant_mars(state["hero"])
+            show_banner(state, tragedy_lines(), "reliquary", "mars")
         else:
             grant_cinder(state["hero"])
             show_banner(state, (
@@ -1897,11 +2104,24 @@ def on_combat_key(state, code):
 
 def on_banner_key(state, code):
     if code in CONFIRM_KEYS or code == KEY_ESC:
-        state["screen"] = state.get("banner_next") or "maze"
+        nxt = state.get("banner_next") or "maze"
+        if nxt == "enter-mars":
+            enter_floor(state["hero"], "mars-1")
+            state["screen"] = "maze"
+            state["cursor"] = 0
+            state["notice"] = "Red dust. Drake walks at your shoulder."
+            state["log"] = []
+            return True
+        if nxt == "reliquary":
+            show_banner(state, reliquary_lines(state["hero"]), "hub", "mars")
+            return True
+        state["screen"] = nxt
         state["cursor"] = 0
         keys = state["hero"].get("portal_keys", [])
-        if state["screen"] == "hub" and "venus" in keys:
-            state["notice"] = "The Mars gate is dark."
+        if state["screen"] == "hub" and "mars" in keys:
+            state["notice"] = "The Jupiter gate is dark."
+        elif state["screen"] == "hub" and "venus" in keys:
+            state["notice"] = MARS_OPEN
         elif state["screen"] == "hub" and "mercury" in keys:
             state["notice"] = "The Venus gate is lit."
         return True
@@ -2474,6 +2694,13 @@ PROOFS = (
     "venus-fight.png",
     "veiled-countess.png",
     "veil-idol.png",
+    "mars-drake.png",
+    "mars-corridor.png",
+    "mars-fight.png",
+    "mars-hatch.png",
+    "dust-colossus.png",
+    "mars-tragedy.png",
+    "red-reliquary.png",
 )
 
 
@@ -2574,6 +2801,67 @@ def dump_proofs(directory):
     ), "hub", "venus")
     write_png(os.path.join(directory, "veil-idol.png"), render(idol))
 
+    dock = new_state()
+    dock["screen"] = "hub"
+    dock["hero"] = _shot_hero()
+    grant_cinder(dock["hero"])
+    grant_veil(dock["hero"])
+    dock["today"] = "2026-12-08"
+    dock["cursor"] = hub_items(dock["hero"]).index("Mars portal")
+    dock["notice"] = "Drake offers to climb with you."
+    write_png(os.path.join(directory, "mars-drake.png"), render(dock))
+
+    rust = _posed("mars-1", 3, 1, 1, "Red dust. Drake walks at your shoulder.")
+    rust["hero"]["drake"] = "with"
+    write_png(os.path.join(directory, "mars-corridor.png"), render(rust))
+
+    jackal = new_state()
+    jackal["hero"] = _shot_hero()
+    jackal["hero"]["drake"] = "with"
+    enter_floor(jackal["hero"], "mars-1")
+    jackal["today"] = "2026-12-08"
+    jackal["screen"] = "combat"
+    jackal["enemy"] = spawn_enemy(enemy_by_id("jackal"))
+    jackal["log"] = ["A Rust Jackal stirs.", "Drake nicks them for 2."]
+    write_png(os.path.join(directory, "mars-fight.png"), render(jackal))
+
+    hatch = new_state()
+    hatch["hero"] = _shot_hero()
+    hatch["hero"]["earth_clue"] = True
+    hatch["hero"]["items"] = ["Half Star-Ring"]
+    show_banner(hatch, (
+        "A BURIED HATCH",
+        "Half a star-ring, etched (Venus sign).",
+        "It fits an empty ring back on Venus.",
+    ), "maze", "mars")
+    write_png(os.path.join(directory, "mars-hatch.png"), render(hatch))
+
+    colossus = new_state()
+    colossus["hero"] = _shot_hero()
+    colossus["hero"]["drake"] = "with"
+    enter_floor(colossus["hero"], "mars-3")
+    colossus["today"] = "2026-12-08"
+    colossus["screen"] = "combat"
+    colossus["enemy"] = spawn_colossus()
+    colossus["log"] = [COLOSSUS_LINE]
+    write_png(os.path.join(directory, "dust-colossus.png"), render(colossus))
+
+    loss = new_state()
+    loss["hero"] = _shot_hero()
+    grant_cinder(loss["hero"])
+    grant_veil(loss["hero"])
+    grant_mars(loss["hero"])
+    show_banner(loss, tragedy_lines(), "reliquary", "mars")
+    write_png(os.path.join(directory, "mars-tragedy.png"), render(loss))
+
+    book = new_state()
+    book["hero"] = _shot_hero()
+    grant_cinder(book["hero"])
+    grant_veil(book["hero"])
+    grant_mars(book["hero"])
+    show_banner(book, reliquary_lines(book["hero"]), "hub", "mars")
+    write_png(os.path.join(directory, "red-reliquary.png"), render(book))
+
 
 def png_size(data):
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or data[12:16] != b"IHDR":
@@ -2585,7 +2873,7 @@ def _assert_store():
     root = os.path.dirname(HERE)
     manifest = json.load(open(os.path.join(root, "app-builder.json"), encoding="utf-8"))
     assert manifest["package_name"] == "sol-ascent"
-    assert manifest["version"] == "0.4.1-1"
+    assert manifest["version"] == "0.5.0-1"
     assert manifest["bin_name"] == "sol-ascent"
     store = manifest["store"]
     assert len(store["summary"].strip()) <= 80
@@ -2851,6 +3139,102 @@ def self_test():
         assert len(pal["art"]) == 3 and len(pal["label"]) == 3, planet
     assert sum(mazes.PLANETS["venus"]["art"]) < sum(mazes.PLANETS["venus"]["sky"])
     assert sum(mazes.PLANETS["venus"]["label"]) < sum(mazes.PLANETS["venus"]["sky"])
+    assert sum(mazes.PLANETS["mars"]["art"]) > sum(mazes.PLANETS["mars"]["sky"])
+    for floor_id, marks in (
+        ("mars-1", "SXTGOD"),
+        ("mars-2", "SXTHD"),
+        ("mars-3", "SXTGB"),
+    ):
+        rows = mazes.rows_of(floor_id)
+        assert len(rows) == len(rows[0])
+        seen_m = set()
+        stack = [mazes.find_char(floor_id, "S")]
+        while stack:
+            cx, cy = stack.pop()
+            if (cx, cy) in seen_m or mazes.blocks(mazes.tile(floor_id, cx, cy)):
+                continue
+            seen_m.add((cx, cy))
+            for facing in range(4):
+                stack.append(mazes.neighbor(cx, cy, facing, 1, 0))
+        for mark in marks:
+            spot = mazes.find_char(floor_id, mark)
+            if mark == "D":
+                assert any(
+                    (spot[0] + ox, spot[1] + oy) in seen_m
+                    for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                )
+            else:
+                assert spot in seen_m, (floor_id, mark)
+    climber = make_hero("Nyx", "wedge", "2026-12-08")
+    climber["portal_keys"] = ["mercury", "venus"]
+    assert "Mars portal" in hub_items(climber)
+    assert "Jupiter portal" not in hub_items(climber)
+    gate = new_state()
+    gate["hero"] = climber
+    gate["screen"] = "hub"
+    gate["cursor"] = hub_items(climber).index("Mars portal")
+    assert on_key(gate, KEY_ENTER, False)
+    assert gate["screen"] == "banner" and climber["drake"] == "with"
+    assert on_key(gate, KEY_ENTER, False)
+    assert gate["screen"] == "maze" and climber["place"] == "mars-1" and gate["quit"] is False
+    dig = new_state()
+    dig["hero"] = climber
+    dig["screen"] = "maze"
+    dig["today"] = "2026-12-08"
+    enter_floor(climber, "mars-2")
+    hx, hy = mazes.find_char("mars-2", "H")
+    maze_of(climber)["x"], maze_of(climber)["y"] = hx, hy
+    assert search_square(dig) == "hatch"
+    assert climber["earth_clue"] is True
+    assert "Half Star-Ring" in climber["items"]
+    giant = spawn_colossus()
+    guard = make_hero("Nyx", "vanguard", "2026-12-08")
+    guard["drake"] = "with"
+    _logs, outcome = apply_combat(guard, giant, "attack", Seq([0, 0]))
+    assert outcome == "continue" and any("Drake nicks" in line for line in _logs)
+    _logs, outcome = apply_combat(guard, giant, "attack", Seq([0, 0]))
+    assert giant["charging"] is True and any("wall of sand" in line for line in _logs)
+    before = guard["hp"]
+    _logs, outcome = apply_combat(guard, giant, "defend", Seq([0]))
+    assert any("Sandfall scrapes" in line for line in _logs)
+    assert guard["hp"] < before and outcome == "continue"
+    heavy = spawn_colossus()
+    heavy["charging"] = True
+    bare = make_hero("Nyx", "vanguard", "2026-12-08")
+    bare_hp = bare["hp"]
+    _logs, outcome = apply_combat(bare, heavy, "attack", Seq([0, 0]))
+    assert any(line.startswith("SANDFALL") for line in _logs)
+    assert bare["hp"] < bare_hp
+    grant_mars(climber)
+    grant_mars(climber)
+    assert climber["portal_keys"].count("mars") == 1
+    assert climber["drake"] == "gone"
+    assert "red-reliquary" in climber["relics"]
+    assert drake_line(climber) == "Wedge once sailed with Drake."
+    assert "Jupiter portal" in hub_items(climber)
+    back = new_state()
+    back["hero"] = climber
+    back["screen"] = "hub"
+    back["cursor"] = hub_items(climber).index("Mars portal")
+    assert on_key(back, KEY_ENTER, False)
+    assert back["screen"] == "maze"
+    back["screen"] = "hub"
+    back["cursor"] = hub_items(climber).index("Jupiter portal")
+    assert on_key(back, KEY_ENTER, False)
+    assert back["notice"] == JUPITER_MSG and back["screen"] == "hub" and back["quit"] is False
+    aged = make_hero("Nyx", "wedge", "2026-12-08")
+    aged["version"] = 4
+    aged.pop("earth_clue")
+    aged.pop("items")
+    aged.pop("drake")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
+        save_hero(aged)
+        lifted, err = load_hero()
+        assert err is None and lifted["version"] == 5
+        assert lifted["earth_clue"] is False and lifted["items"] == [] and lifted["drake"] == ""
+        assert lifted["mazes"]["mercury-1"]["x"] == aged["mazes"]["mercury-1"]["x"]
+    os.environ.pop("SOL_ASCENT_SAVE", None)
 
     naming = new_state()
     naming["screen"] = "name"
@@ -2976,8 +3360,9 @@ def self_test():
             legacy.pop("place", None)
             save_hero(legacy)
             migrated, err = load_hero()
-            assert err is None and migrated["version"] == 4
+            assert err is None and migrated["version"] == 5
             assert migrated["place"] == "mercury-1"
+            assert migrated["earth_clue"] is False and migrated["drake"] == ""
             assert (migrated["mazes"]["mercury-1"]["x"], migrated["mazes"]["mercury-1"]["y"]) == (1, 1)
             assert "maze" not in migrated
 
@@ -2990,7 +3375,7 @@ def self_test():
             del v2["place"]
             save_hero(v2)
             migrated, err = load_hero()
-            assert err is None and migrated["version"] == 4
+            assert err is None and migrated["version"] == 5
             assert migrated["totems"] == ["mercury-1"]
             assert "totem" not in migrated and "maze" not in migrated
 

@@ -1,7 +1,7 @@
 # Floor maps for Sol Ascent. Each string is one row.
 # '#' wall, '.' floor, 'S' start, 'T' hidden totem (search only),
 # 'X' stairs, 'D' sealed door, 'B' boss, 'W' dead warrior,
-# 'G' doubloon, 'O' Old Earth glyph stone.
+# 'G' doubloon, 'O' Old Earth glyph stone, 'H' buried hatch.
 # Floor 1's D opens after the hero has stepped on floor 1's X.
 # Later floors are another entry in FLOORS. Planets only supply colors.
 
@@ -77,6 +77,51 @@ VENUS_3 = (
     "############",
 )
 
+# Mars. H on floor 2 is the buried hatch with half a star-ring.
+# O is Mars's Old Earth stone (3 of 9). B is the Dust Colossus.
+MARS_1 = (
+    "###########",
+    "#S.......##",
+    "#X#######D#",
+    "#.........#",
+    "#.#.##.##.#",
+    "#.#.#..#T##",
+    "#.#.#.##.##",
+    "###.#.....#",
+    "#.#G##.#..#",
+    "#..#...#O##",
+    "###########",
+)
+MARS_2 = (
+    "############",
+    "#S........##",
+    "#X########D#",
+    "#..........#",
+    "#.#.##.##..#",
+    "#.#.#..#.#.#",
+    "#.#.#.##.#.#",
+    "###.#....#.#",
+    "#.#H##.#...#",
+    "#..#...#.#.#",
+    "#........#T#",
+    "############",
+)
+MARS_3 = (
+    "#############",
+    "#S.........##",
+    "#X#########B#",
+    "#...........#",
+    "#.#.##.##.#.#",
+    "#.#.#..#.#..#",
+    "#.#.#.##.##.#",
+    "###.#.....#.#",
+    "#.#T##.#....#",
+    "#..#...#.##.#",
+    "#......#....#",
+    "#.#G#......##",
+    "#############",
+)
+
 FLOORS = {
     "mercury-1": {
         "planet": "mercury",
@@ -107,6 +152,24 @@ FLOORS = {
         "title": "VENUS 3",
         "rows": VENUS_3,
         "foes": ("sulfur", "veilwisp"),
+    },
+    "mars-1": {
+        "planet": "mars",
+        "title": "MARS 1",
+        "rows": MARS_1,
+        "foes": ("jackal", "devil"),
+    },
+    "mars-2": {
+        "planet": "mars",
+        "title": "MARS 2",
+        "rows": MARS_2,
+        "foes": ("devil", "swarm"),
+    },
+    "mars-3": {
+        "planet": "mars",
+        "title": "MARS 3",
+        "rows": MARS_3,
+        "foes": ("swarm", "drone"),
     },
 }
 
@@ -150,6 +213,26 @@ PLANETS = {
         ),
         "art": (28, 14, 6),
         "label": (20, 8, 4),
+    },
+    "mars": {
+        "sky": (88, 32, 22),
+        "ground": (46, 16, 12),
+        "sun": (176, 84, 36),
+        "heat": (140, 58, 28),
+        "line": (214, 112, 52),
+        "opening": (156, 64, 32),
+        "door": (120, 40, 24),
+        "crater": (64, 24, 16),
+        "horizon": 80,
+        "sun_at": (250, 26, 8),
+        "heat_dots": (
+            (16, 20), (40, 40), (72, 16), (100, 48), (130, 22),
+            (160, 36), (190, 18), (220, 44), (260, 20), (290, 40),
+            (48, 60), (150, 56), (210, 64), (300, 58),
+        ),
+        "craters": ((36, 90, 3), (110, 92, 4), (200, 88, 3), (280, 92, 3)),
+        "art": (255, 228, 176),
+        "label": (255, 236, 200),
     },
 }
 
