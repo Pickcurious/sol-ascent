@@ -1830,30 +1830,35 @@ def render_combat(state, board):
     footer(board, "F/X move   OK select   ESC run")
 
 
+def shade_rows(board, rows):
+    for row in rows:
+        board.bar(row)
+
+
 def render_puzzle(state, board):
     spec = PUZZLES[state.get("puzzle") or "A"]
-    ink = mazes.PLANETS["earth"]["label"]
+    shade_rows(board, (0, 2, 5, 6, 7, 10, ROWS - 1))
     board.center_text(0, spec["title"], AMBER)
-    board.write(1, 2, spec["clue"][:COLS - 2], ink)
+    board.write(1, 2, spec["clue"][:COLS - 2], INK)
     write_menu(board, spec["choices"], state["cursor"], 5)
     notice = state.get("notice") or ""
     if notice and notice != spec["clue"]:
-        board.write(1, 10, notice[:COLS - 2], ink)
-    footer(board, "F/X move   OK choose   ESC back")
+        board.write(1, 10, notice[:COLS - 2], YELLOW)
+    board.write(1, ROWS - 1, "F/X move   OK choose   ESC back", INK)
 
 
 def render_choice(state, board):
     hero = state["hero"]
     held = hero.get("earth_item") or ""
     pending = state.get("pending_item") or ""
-    ink = mazes.PLANETS["earth"]["label"]
+    shade_rows(board, (0, 2, 3, 5, 6, 8, 9, ROWS - 1))
     board.center_text(0, "KEEP ONLY ONE", AMBER)
-    board.write(1, 2, "Held: {}".format(held)[:COLS - 2], ink)
-    board.write(1, 3, EARTH_EFFECT.get(held, {}).get(hero["class_id"], "")[:COLS - 2], ink)
-    board.write(1, 5, "New: {}".format(pending)[:COLS - 2], ink)
-    board.write(1, 6, EARTH_EFFECT.get(pending, {}).get(hero["class_id"], "")[:COLS - 2], ink)
+    board.write(1, 2, "Held: {}".format(held)[:COLS - 2], INK)
+    board.write(1, 3, EARTH_EFFECT.get(held, {}).get(hero["class_id"], "")[:COLS - 2], CYAN)
+    board.write(1, 5, "New: {}".format(pending)[:COLS - 2], INK)
+    board.write(1, 6, EARTH_EFFECT.get(pending, {}).get(hero["class_id"], "")[:COLS - 2], CYAN)
     write_menu(board, ("Keep " + held, "Take " + pending), state["cursor"], 8)
-    footer(board, "F/X move   OK choose   ESC back")
+    board.write(1, ROWS - 1, "F/X move   OK choose   ESC back", INK)
 
 
 def render_totem(state, board):
