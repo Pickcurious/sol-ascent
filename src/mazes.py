@@ -2,6 +2,7 @@
 # '#' wall, '.' floor, 'S' start, 'T' hidden totem (search only),
 # 'X' stairs, 'D' sealed door, 'B' boss, 'W' dead warrior,
 # 'G' doubloon, 'O' Old Earth glyph stone, 'H' buried hatch.
+# Earth: 'A' Anchor Stone, 'R' Seed of Glass, 'C' Old Earth Compass, 'L' Home Lens.
 # Floor 1's D opens after the hero has stepped on floor 1's X.
 # Later floors are another entry in FLOORS. Planets only supply colors.
 
@@ -122,6 +123,22 @@ MARS_3 = (
     "#############",
 )
 
+# Secret Earth sanctum. No fights. X returns to the Venus ring room.
+# A, R, and C are the three puzzle chambers. L is the Home Lens.
+# O is glyph stone 9, and it only appears if you search.
+EARTH_1 = (
+    "##########",
+    "#SX.#....#",
+    "#.#.#.##A#",
+    "#.#...#..#",
+    "#.#.###R.#",
+    "#.#......#",
+    "#.###.##.#",
+    "#...#.#C##",
+    "#.#.#L..O#",
+    "##########",
+)
+
 FLOORS = {
     "mercury-1": {
         "planet": "mercury",
@@ -170,6 +187,12 @@ FLOORS = {
         "title": "MARS 3",
         "rows": MARS_3,
         "foes": ("swarm", "drone"),
+    },
+    "earth-1": {
+        "planet": "earth",
+        "title": "EARTH",
+        "rows": EARTH_1,
+        "foes": (),
     },
 }
 
@@ -233,6 +256,25 @@ PLANETS = {
         "craters": ((36, 90, 3), (110, 92, 4), (200, 88, 3), (280, 92, 3)),
         "art": (255, 228, 176),
         "label": (255, 236, 200),
+    },
+    "earth": {
+        "sky": (168, 206, 214),
+        "ground": (46, 78, 72),
+        "sun": (236, 244, 230),
+        "heat": (210, 226, 220),
+        "line": (36, 72, 78),
+        "opening": (70, 110, 104),
+        "door": (28, 52, 58),
+        "horizon": 76,
+        "sun_at": (248, 24, 7),
+        "clouds": (
+            (12, 6, (196, 220, 222)),
+            (26, 4, (150, 188, 192)),
+            (42, 5, (214, 232, 228)),
+        ),
+        "ruins": True,
+        "art": (16, 36, 42),
+        "label": (12, 28, 34),
     },
 }
 

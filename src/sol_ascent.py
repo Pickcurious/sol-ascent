@@ -241,7 +241,7 @@ HEAL_COST = 10
 NAME_MAX = 12
 TONIC_HEAL = 8
 STEP_ENCOUNTER = 40
-SAVE_VERSION = 5
+SAVE_VERSION = 6
 XP_STEP = 20
 DOUBLOON_GOLD = 15
 PORTAL_GOAL = 8
@@ -265,7 +265,55 @@ DRAKE_CLASS = {
     "vanguard": "The Vanguard order branded Drake a deserter.",
     "palmer": "Palmer had heard Drake's name in the hum.",
 }
-STONE_NO = {"mercury": 1, "venus": 2, "mars": 3}
+STONE_NO = {"mercury": 1, "venus": 2, "mars": 3, "earth": 9}
+EARTH_ITEMS = ("Anchor Stone", "Seed of Glass", "Old Earth Compass")
+LENS_LINE = "Earth is one of the worlds being watched, not the prize."
+PUZZLES = {
+    "A": {
+        "id": "anchor",
+        "item": "Anchor Stone",
+        "title": "ANCHOR STONE",
+        "clue": "The middle weight must equal both outer rings.",
+        "choices": ("Left ring heavy", "Middle equals both", "Right ring heavy"),
+        "answer": 1,
+    },
+    "R": {
+        "id": "glass",
+        "item": "Seed of Glass",
+        "title": "SEED OF GLASS",
+        "clue": "The seed drinks only light that bends twice.",
+        "choices": ("Straight beam", "Light bent twice", "The dark pane"),
+        "answer": 1,
+    },
+    "C": {
+        "id": "compass",
+        "item": "Old Earth Compass",
+        "title": "OLD EARTH COMPASS",
+        "clue": "The painted sun is east. Old north faces away.",
+        "choices": ("Face the sun", "Face away from the sun", "Face the stair"),
+        "answer": 1,
+    },
+}
+EARTH_EFFECT = {
+    "Anchor Stone": {
+        "vanguard": "You do not fall, and your guard holds.",
+        "engineer": "The scrap turret keeps firing.",
+        "palmer": "Chorus lasts twice as long.",
+        "wedge": "The Corsair hook always steals.",
+    },
+    "Seed of Glass": {
+        "vanguard": "Plates drink one killing blow.",
+        "engineer": "A repair drone knits you once.",
+        "palmer": "Hidden marks show on the map.",
+        "wedge": "Caltrops and smoke. Escape holds.",
+    },
+    "Old Earth Compass": {
+        "vanguard": "It points at a boss's weak guard.",
+        "engineer": "Stairs, doors, and hatches show.",
+        "palmer": "A watcher mark, and stronger spells.",
+        "wedge": "Dead ends show. Ambushes thin.",
+    },
+}
 
 CLASSES = (
     {
@@ -603,6 +651,11 @@ def make_hero(name, class_id, today):
         "earth_clue": False,
         "items": [],
         "drake": "",
+        "earth_unlocked": False,
+        "earth_puzzles": [],
+        "earth_item": "",
+        "home_lens": False,
+        "item_ready": True,
     }
 
 
@@ -688,7 +741,13 @@ def migrate_hero(data):
     data["stairs_found"] = climbed
     data["red_dragon"] = bool(data.get("red_dragon"))
     socket = data.get("star_ring_socket")
-    data["star_ring_socket"] = socket if socket in ("", "empty", "fitted") else ""
+    data["star_ring_socket"] = socket if socket in ("", "empty", "open", "fitted") else ""
+    data["earth_unlocked"] = bool(data.get("earth_unlocked"))
+    data["earth_puzzles"] = list(data.get("earth_puzzles") or [])
+    held = data.get("earth_item")
+    data["earth_item"] = held if held in EARTH_ITEMS else ""
+    data["home_lens"] = bool(data.get("home_lens"))
+    data["item_ready"] = bool(data.get("item_ready", True))
     data["earth_clue"] = bool(data.get("earth_clue"))
     data["items"] = list(data.get("items") or [])
     drake = data.get("drake")
@@ -728,16 +787,18 @@ def validate_hero(data):
         validate_maze(maze)
     if data.get("place") not in placed:
         raise ValueError("save maze")
-    for key in ("totems", "portal_keys", "relics", "bosses", "glyph_stones", "doubloon_floors", "stairs_found", "items"):
+    for key in ("totems", "portal_keys", "relics", "bosses", "glyph_stones", "doubloon_floors", "stairs_found", "items", "earth_puzzles"):
         if not _list_of_strings(data.get(key)):
             raise ValueError("save " + key)
     if not _int_field(data.get("doubloons")):
         raise ValueError("save doubloons")
-    for key in ("got_doubloon", "floor1_stairs", "red_dragon", "earth_clue"):
+    for key in ("got_doubloon", "floor1_stairs", "red_dragon", "earth_clue", "earth_unlocked", "home_lens", "item_ready"):
         if not isinstance(data.get(key), bool):
             raise ValueError("save " + key)
-    if data.get("star_ring_socket") not in ("", "empty", "fitted"):
+    if data.get("star_ring_socket") not in ("", "empty", "open", "fitted"):
         raise ValueError("save ring")
+    if data.get("earth_item") not in ("",) + EARTH_ITEMS:
+        raise ValueError("save earth item")
     if data.get("drake") not in ("", "with", "gone"):
         raise ValueError("save drake")
     name = data.get("name")
@@ -961,11 +1022,41 @@ def search_square(state):
         state["screen"] = "totem"
         state["notice"] = ""
         return "totem"
+    if here == "O" and mazes.FLOORS[maze["id"]]["planet"] == "earth":
+        if "earth" not in hero["glyph_stones"]:
+            hero["glyph_stones"].append("earth")
+            show_banner(state, (
+                "OLD EARTH STONE",
+                "A glyph nobody taught you.",
+                "This one is 9 of {}.".format(STONE_GOAL),
+                "Stones held: {}.".format(len(hero["glyph_stones"])),
+            ), "maze", "earth")
+            return "stone"
+        state["notice"] = "The niche is empty."
+        return "seen"
+    if here == "L":
+        return claim_lens(state)
     found = claim_square(state, here)
     if found:
         return found
-    state["notice"] = "You search. Ash and bolts."
+    state["notice"] = "You search. Pale dust."
     return "nothing"
+
+
+def claim_lens(state):
+    hero = state["hero"]
+    if hero.get("home_lens"):
+        state["notice"] = "The lens is already yours."
+        return "seen"
+    hero["home_lens"] = True
+    if "home-lens" not in hero["relics"]:
+        hero["relics"].append("home-lens")
+    show_banner(state, (
+        "THE HOME LENS",
+        "The ninth piece of the Star Latch.",
+        LENS_LINE,
+    ), "maze", "earth")
+    return "lens"
 
 
 def claim_square(state, here):
@@ -991,7 +1082,7 @@ def claim_square(state, here):
             "It sells for {} gold.".format(DOUBLOON_GOLD),
         ), "maze")
         return "doubloon"
-    if here == "O":
+    if here == "O" and mazes.FLOORS[floor_id]["planet"] != "earth":
         stone = mazes.FLOORS[floor_id]["planet"]
         if stone not in hero["glyph_stones"]:
             hero["glyph_stones"].append(stone)
@@ -1013,9 +1104,13 @@ def claim_square(state, here):
             "It fits an empty ring back on Venus.",
         ), "maze", "mars")
         return "hatch"
+    if here == "L":
+        return claim_lens(state)
     if here == "W":
         state["notice"] = "The warrior has not moved."
         return "seen"
+    if here == "O" and mazes.FLOORS[maze_of(hero)["id"]]["planet"] == "earth":
+        return None
     if here in ("G", "O", "H"):
         state["notice"] = "The niche is empty."
         return "seen"
@@ -1032,22 +1127,72 @@ def heal_hero(hero):
     return "The medic knits you back together."
 
 
+def earth_effect(hero):
+    item = hero.get("earth_item") or ""
+    return EARTH_EFFECT.get(item, {}).get(hero.get("class_id"), "")
+
+
+def hero_guard(hero):
+    guard = hero["def"]
+    if hero.get("earth_item") == "Anchor Stone" and hero.get("class_id") == "vanguard":
+        guard += 2
+    return guard
+
+
+def rest_glass(hero):
+    if hero.get("earth_item") == "Seed of Glass":
+        hero["item_ready"] = True
+
+
+def strike_bonus(hero, enemy):
+    bonus = 0
+    if hero.get("earth_item") == "Old Earth Compass" and hero.get("class_id") == "vanguard" and enemy.get("boss"):
+        bonus += 3
+    if hero.get("earth_item") == "Old Earth Compass" and hero.get("class_id") == "palmer":
+        bonus += 2
+    return bonus
+
+
 def apply_combat(hero, enemy, action, rng):
     logs = []
     defending = False
     if action == "attack":
-        damage = strike_damage(hero["atk"], enemy["def"], rng.randrange(4))
+        damage = strike_damage(hero["atk"] + strike_bonus(hero, enemy), enemy["def"], rng.randrange(4))
         enemy["hp"] -= damage
         logs.append("You strike for {}.".format(damage))
         if hero.get("drake") == "with" and enemy["hp"] > 0:
             enemy["hp"] -= 2
             logs.append("Drake nicks them for 2.")
+        if hero.get("class_id") == "wedge" and enemy["hp"] > 0:
+            sure = hero.get("earth_item") == "Anchor Stone"
+            if sure or rng.randrange(2) == 0:
+                enemy["gold"] = max(0, enemy.get("gold", 0))
+                hero["gold"] += 3
+                logs.append("The hook steals 3 gold.")
     elif action == "defend":
         defending = True
         logs.append("You brace.")
+        if hero.get("class_id") == "palmer":
+            turns = 2 if hero.get("earth_item") == "Anchor Stone" else 1
+            enemy["chorus"] = turns
+            logs.append("Chorus. Your guard sings.")
     elif action == "run":
         if enemy.get("boss"):
             logs.append("The heat seals the door.")
+        elif (
+            hero.get("class_id") == "wedge"
+            and hero.get("earth_item") == "Seed of Glass"
+            and hero.get("item_ready")
+        ):
+            hero["item_ready"] = False
+            enemy["hp"] -= 4
+            logs.append("Caltrops and smoke. You are gone.")
+            if enemy["hp"] <= 0:
+                enemy["hp"] = 0
+                hero["gold"] += enemy.get("gold", 0)
+                grant_xp(hero, enemy.get("xp", 0))
+                return logs, "win"
+            return logs, "flee"
         elif rng.randrange(100) < hero["run"]:
             logs.append("You slip into the dark.")
             return logs, "flee"
@@ -1076,21 +1221,39 @@ def apply_combat(hero, enemy, action, rng):
             logs.append("Down. +{} XP  +{} gold.".format(enemy["xp"], enemy["gold"]))
         return logs, "boss" if enemy.get("boss") else "win"
 
+    if hero.get("class_id") == "engineer" and hero.get("earth_item") == "Anchor Stone" and enemy["hp"] > 0:
+        enemy["hp"] -= 3
+        logs.append("The scrap turret hits for 3.")
+        if enemy["hp"] <= 0:
+            enemy["hp"] = 0
+            hero["gold"] += enemy.get("gold", 0)
+            grant_xp(hero, enemy.get("xp", 0))
+            logs.append("Down. The turret finishes it.")
+            return logs, "boss" if enemy.get("boss") else "win"
+
+    if (
+        hero.get("class_id") == "engineer"
+        and hero.get("earth_item") == "Seed of Glass"
+        and hero.get("item_ready")
+        and hero["hp"] * 2 < hero["max_hp"]
+    ):
+        hero["item_ready"] = False
+        hero["hp"] = min(hero["max_hp"], hero["hp"] + 8)
+        logs.append("The repair drone knits you.")
+
     if enemy.get("boss"):
         return boss_reply(hero, enemy, defending, rng, logs)
 
-    damage = incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), defending)
-    hero["hp"] -= damage
+    guard = hero_guard(hero)
+    if enemy.get("chorus"):
+        guard += 2
+        enemy["chorus"] -= 1
+    damage = incoming_damage(enemy["atk"], guard, rng.randrange(3), defending)
     if damage <= 0:
         logs.append("{} glances off.".format(enemy["name"]))
     else:
         logs.append("{} hits for {}.".format(enemy["name"], damage))
-    if hero["hp"] <= 0:
-        hero["hp"] = max(1, hero["max_hp"] // 2)
-        hero["gold"] = hero["gold"] // 2
-        logs.append("You drop. The dock hauls you back.")
-        return logs, "down"
-    return logs, "continue"
+    return logs, _finish_hit(hero, logs, damage)
 
 
 def boss_reply(hero, enemy, defending, rng, logs):
@@ -1099,14 +1262,14 @@ def boss_reply(hero, enemy, defending, rng, logs):
         enemy["charging"] = False
         if kind == "sand":
             if defending:
-                damage = max(1, incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), True) // 2)
+                damage = max(1, incoming_damage(enemy["atk"], hero_guard(hero), rng.randrange(3), True) // 2)
                 logs.append("You brace. Sandfall scrapes for {}.".format(damage))
             else:
-                damage = incoming_damage(enemy["atk"] + 10, hero["def"], rng.randrange(3), False)
+                damage = incoming_damage(enemy["atk"] + 10, hero_guard(hero), rng.randrange(3), False)
                 logs.append("SANDFALL for {}.".format(damage))
             return logs, _finish_hit(hero, logs, damage)
         bonus = 6 if kind == "veil" else 8
-        damage = incoming_damage(enemy["atk"] + bonus, hero["def"], rng.randrange(3), defending)
+        damage = incoming_damage(enemy["atk"] + bonus, hero_guard(hero), rng.randrange(3), defending)
         if kind == "veil":
             if not enemy.get("def_cut"):
                 hero["def"] = max(0, hero["def"] - 1)
@@ -1118,7 +1281,7 @@ def boss_reply(hero, enemy, defending, rng, logs):
             logs.append("CINDER FLASH for {}.".format(damage))
         return logs, _finish_hit(hero, logs, damage)
     if kind == "veil" and enemy.get("acid_left"):
-        damage = max(1, incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), defending) // 2)
+        damage = max(1, incoming_damage(enemy["atk"], hero_guard(hero), rng.randrange(3), defending) // 2)
         enemy["acid_left"] = 0
         logs.append("The acid bites again for {}.".format(damage))
         return logs, _finish_hit(hero, logs, damage)
@@ -1133,7 +1296,7 @@ def boss_reply(hero, enemy, defending, rng, logs):
         else:
             logs.append("The Warden draws the sun in.")
         return logs, "continue"
-    damage = incoming_damage(enemy["atk"], hero["def"], rng.randrange(3), defending)
+    damage = incoming_damage(enemy["atk"], hero_guard(hero), rng.randrange(3), defending)
     if damage <= 0:
         logs.append("{} glances off.".format(enemy["name"]))
     else:
@@ -1144,6 +1307,19 @@ def boss_reply(hero, enemy, defending, rng, logs):
 def _finish_hit(hero, logs, damage):
     hero["hp"] -= damage
     if hero["hp"] <= 0:
+        if (
+            hero.get("class_id") == "vanguard"
+            and hero.get("earth_item") == "Seed of Glass"
+            and hero.get("item_ready")
+        ):
+            hero["item_ready"] = False
+            hero["hp"] = 1
+            logs.append("Glass plates drink the killing blow.")
+            return "continue"
+        if hero.get("class_id") == "vanguard" and hero.get("earth_item") == "Anchor Stone":
+            hero["hp"] = 1
+            logs.append("The Anchor Stone keeps you standing.")
+            return "continue"
         hero["hp"] = max(1, hero["max_hp"] // 2)
         hero["gold"] = hero["gold"] // 2
         logs.append("You drop. The dock hauls you back.")
@@ -1297,8 +1473,26 @@ def draw_venus_scene(surf, pal):
     surf.fill(0, 104, SCREEN_W, SCREEN_H - 104, (48, 28, 8))
 
 
+def draw_earth_scene(surf, pal):
+    horizon = pal["horizon"]
+    surf.fill(0, 0, SCREEN_W, horizon, pal["sky"])
+    for y, height, color in pal["clouds"]:
+        surf.fill(0, y, SCREEN_W, height, color)
+    sx, sy, radius = pal["sun_at"]
+    fill_circle(surf, sx, sy, radius, pal["sun"])
+    draw_circle(surf, 160, 118, 70, pal["heat"])
+    surf.fill(40, horizon - 10, 18, 12, pal["ground"])
+    surf.fill(70, horizon - 16, 10, 18, pal["ground"])
+    surf.fill(0, horizon, SCREEN_W, SCREEN_H - horizon, pal["ground"])
+    surf.fill(0, horizon, SCREEN_W, 2, pal["line"])
+    surf.fill(0, 104, SCREEN_W, SCREEN_H - 104, (18, 36, 40))
+
+
 def draw_planet_scene(surf, planet):
     pal = mazes.PLANETS[planet]
+    if pal.get("ruins"):
+        draw_earth_scene(surf, pal)
+        return
     if pal.get("clouds"):
         draw_venus_scene(surf, pal)
         return
@@ -1473,6 +1667,8 @@ def draw_automap(surf, hero):
     surf.fill(VIEW_X, VIEW_Y, VIEW_W, VIEW_H, (8, 10, 16))
 
     def known(x, y):
+        if secret_mark(hero, mazes.tile(floor_id, x, y)):
+            return True
         if "{},{}".format(x, y) in visited:
             return True
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -1492,6 +1688,8 @@ def draw_automap(surf, hero):
                 color = MAGENTA
             elif ch == "B":
                 color = RED
+            elif secret_mark(hero, ch):
+                color = MAGENTA
             elif x == maze["x"] and y == maze["y"]:
                 color = AMBER
             else:
@@ -1520,6 +1718,18 @@ def render_map(state):
     return surf
 
 
+def secret_mark(hero, ch):
+    item = hero.get("earth_item")
+    klass = hero.get("class_id")
+    if item == "Seed of Glass" and klass == "palmer" and ch in "TOHG":
+        return True
+    if item == "Old Earth Compass" and klass == "engineer" and ch in "XDH":
+        return True
+    if item == "Old Earth Compass" and klass == "wedge" and ch in "GT":
+        return True
+    return False
+
+
 def hub_items(hero):
     items = ["Heal (10 gold)", "View stats", "Save", "Mercury portal"]
     if hero.get("doubloons", 0) > 0:
@@ -1530,6 +1740,8 @@ def hub_items(hero):
         items.append("Mars portal")
     if "mars" in hero.get("portal_keys", []):
         items.append("Jupiter portal")
+    if hero.get("earth_unlocked"):
+        items.append("Earth portal")
     return items
 
 
@@ -1572,6 +1784,10 @@ def render_stats(state, board):
         pack += ", Cinder Glyph"
     if "Half Star-Ring" in hero.get("items", []):
         pack += ", Half Star-Ring"
+    if hero.get("earth_item"):
+        pack += ", " + hero["earth_item"]
+    if hero.get("home_lens"):
+        pack += ", Home Lens"
     if "red-reliquary" in hero.get("relics", []):
         pack += ", Red Reliquary"
     lines = (
@@ -1586,6 +1802,7 @@ def render_stats(state, board):
             len(hero.get("portal_keys", [])), PORTAL_GOAL,
             len(hero.get("glyph_stones", [])), STONE_GOAL),
         "Floor 1 stairs open the door to floor 2.",
+        earth_effect(hero) or "No Earth relic held.",
     )
     board.center_text(0, "STATS", AMBER)
     for index, line in enumerate(lines):
@@ -1613,6 +1830,32 @@ def render_combat(state, board):
     footer(board, "F/X move   OK select   ESC run")
 
 
+def render_puzzle(state, board):
+    spec = PUZZLES[state.get("puzzle") or "A"]
+    ink = mazes.PLANETS["earth"]["label"]
+    board.center_text(0, spec["title"], AMBER)
+    board.write(1, 2, spec["clue"][:COLS - 2], ink)
+    write_menu(board, spec["choices"], state["cursor"], 5)
+    notice = state.get("notice") or ""
+    if notice and notice != spec["clue"]:
+        board.write(1, 10, notice[:COLS - 2], ink)
+    footer(board, "F/X move   OK choose   ESC back")
+
+
+def render_choice(state, board):
+    hero = state["hero"]
+    held = hero.get("earth_item") or ""
+    pending = state.get("pending_item") or ""
+    ink = mazes.PLANETS["earth"]["label"]
+    board.center_text(0, "KEEP ONLY ONE", AMBER)
+    board.write(1, 2, "Held: {}".format(held)[:COLS - 2], ink)
+    board.write(1, 3, EARTH_EFFECT.get(held, {}).get(hero["class_id"], "")[:COLS - 2], ink)
+    board.write(1, 5, "New: {}".format(pending)[:COLS - 2], ink)
+    board.write(1, 6, EARTH_EFFECT.get(pending, {}).get(hero["class_id"], "")[:COLS - 2], ink)
+    write_menu(board, ("Keep " + held, "Take " + pending), state["cursor"], 8)
+    footer(board, "F/X move   OK choose   ESC back")
+
+
 def render_totem(state, board):
     board.center_text(0, "A NICHE IN THE WALL", AMBER)
     write_art(board, 2, TOTEM_ART, MAGENTA)
@@ -1625,7 +1868,7 @@ def render_totem(state, board):
 def render_banner(state, board):
     row = 3
     for index, line in enumerate(state.get("banner") or []):
-        if line in (EGG_LINE, RELIC_LINE, VEIL_LINE, RING_LINE):
+        if line in (EGG_LINE, RELIC_LINE, VEIL_LINE, RING_LINE, LENS_LINE):
             color = YELLOW
         elif index == 0:
             color = AMBER
@@ -1675,6 +1918,12 @@ def render(state):
     elif screen == "totem":
         render_totem(state, board)
         backdrop = lambda surf: draw_planet_scene(surf, "mercury")
+    elif screen == "puzzle" and state.get("hero"):
+        render_puzzle(state, board)
+        backdrop = lambda surf: draw_planet_scene(surf, "earth")
+    elif screen == "choice" and state.get("hero"):
+        render_choice(state, board)
+        backdrop = lambda surf: draw_planet_scene(surf, "earth")
     elif screen == "banner":
         render_banner(state, board)
         planet = state.get("banner_planet") or "mercury"
@@ -1790,6 +2039,8 @@ def on_class_key(state, code):
 
 
 def on_hub_key(state, code):
+    if state.get("hero"):
+        rest_glass(state["hero"])
     delta = menu_delta(code)
     if delta:
         state["notice"] = ""
@@ -1854,6 +2105,13 @@ def on_hub_key(state, code):
         return True
     if item.startswith("Jupiter"):
         state["notice"] = JUPITER_MSG
+        return True
+    if item.startswith("Earth"):
+        enter_floor(hero, "earth-1")
+        state["screen"] = "maze"
+        state["cursor"] = 0
+        state["notice"] = "Pale light. The ruin is quiet."
+        state["log"] = []
         return True
     hero["place"] = "mercury-1"
     maze_of(hero)
@@ -1926,6 +2184,98 @@ def upstairs(floor_id):
     }.get(floor_id)
 
 
+def fit_or_enter_earth(state):
+    hero = state["hero"]
+    if (
+        hero.get("star_ring_socket") == "empty"
+        and hero.get("earth_clue")
+        and "Half Star-Ring" in hero.get("items", [])
+    ):
+        hero["star_ring_socket"] = "open"
+        hero["earth_unlocked"] = True
+        show_banner(state, (
+            "THE RING OPENS",
+            "You fit the half star-ring.",
+            "The empty socket takes it.",
+            "A hidden way to Earth stands open.",
+        ), "maze", "venus")
+        bank(state)
+        return True
+    if hero.get("earth_unlocked"):
+        enter_floor(hero, "earth-1")
+        state["notice"] = "Pale light. The ruin is quiet."
+        bank(state)
+        return True
+    state["notice"] = "An empty ring, waiting for its other half."
+    return True
+
+
+def open_puzzle(state, ch):
+    state["screen"] = "puzzle"
+    state["puzzle"] = ch
+    state["cursor"] = 0
+    state["notice"] = PUZZLES[ch]["clue"]
+
+
+def take_earth_item(state, item, puzzle_id):
+    hero = state["hero"]
+    if puzzle_id not in hero["earth_puzzles"]:
+        hero["earth_puzzles"].append(puzzle_id)
+    held = hero.get("earth_item") or ""
+    if held and held != item:
+        state["pending_item"] = item
+        state["screen"] = "choice"
+        state["cursor"] = 0
+        bank(state)
+        return
+    hero["earth_item"] = item
+    hero["item_ready"] = True
+    show_banner(state, (
+        item.upper(),
+        "You keep this one.",
+        earth_effect(hero),
+    ), "maze", "earth")
+    bank(state)
+
+
+def on_puzzle_key(state, code):
+    spec = PUZZLES[state.get("puzzle") or "A"]
+    delta = menu_delta(code)
+    if delta:
+        return move_cursor(state, delta, len(spec["choices"]))
+    if code == KEY_ESC:
+        state["screen"] = "maze"
+        state["cursor"] = 0
+        return True
+    if code not in CONFIRM_KEYS:
+        return False
+    if state["cursor"] != spec["answer"]:
+        state["notice"] = "The shrine stays shut. Try again."
+        return True
+    take_earth_item(state, spec["item"], spec["id"])
+    return True
+
+
+def on_choice_key(state, code):
+    delta = menu_delta(code)
+    if delta:
+        return move_cursor(state, delta, 2)
+    if code == KEY_ESC:
+        state["screen"] = "maze"
+        return True
+    if code not in CONFIRM_KEYS:
+        return False
+    hero = state["hero"]
+    if state["cursor"] == 1:
+        hero["earth_item"] = state.get("pending_item") or hero.get("earth_item")
+        hero["item_ready"] = True
+    state["screen"] = "maze"
+    state["cursor"] = 0
+    state["notice"] = "You carry {}.".format(hero.get("earth_item") or "nothing")
+    bank(state)
+    return True
+
+
 def enter_floor(hero, floor_id):
     hero.setdefault("mazes", {})
     if floor_id not in hero["mazes"]:
@@ -1952,6 +2302,15 @@ def step_forward(state):
         return True
     maze["x"], maze["y"] = nx, ny
     mazes.mark_visited(maze, nx, ny)
+    if ch == "X" and maze["id"] == "earth-1":
+        hero["place"] = "venus-3"
+        back = maze_of(hero)
+        bx, by = mazes.find_char("venus-3", "B")
+        back["x"], back["y"], back["facing"] = bx, by, 3
+        mazes.mark_visited(back, bx, by)
+        state["notice"] = "You step back to the ring room."
+        bank(state)
+        return True
     if ch == "X":
         mark_stairs(hero, maze["id"])
         above = upstairs(maze["id"])
@@ -1978,7 +2337,12 @@ def step_forward(state):
         if boss_id not in hero["bosses"]:
             begin_fight(state, spawn())
             return True
+        if maze["id"] == "venus-3":
+            return fit_or_enter_earth(state)
         state["notice"] = "The room is quiet now."
+        return True
+    if ch in PUZZLES:
+        open_puzzle(state, ch)
         return True
     claimed = claim_square(state, ch)
     if claimed:
@@ -1990,11 +2354,17 @@ def step_forward(state):
         else:
             state["notice"] = "The heat ticks. Nothing moves."
         return True
+    if maze["id"].startswith("earth"):
+        state["notice"] = "Pale light. Nothing hunts here."
+        return True
     today = state_today(state)
     if fights_left(hero, today) <= 0:
         state["notice"] = DAY_MSG
         return True
-    if state["rng"].randrange(100) >= STEP_ENCOUNTER:
+    ambush = STEP_ENCOUNTER
+    if hero.get("earth_item") == "Old Earth Compass" and hero.get("class_id") == "wedge":
+        ambush = 20
+    if state["rng"].randrange(100) >= ambush:
         if hero.get("drake") == "with" and maze["id"].startswith("mars") and state["rng"].randrange(4) == 0:
             state["notice"] = "Drake: The dust remembers who climbed."
         else:
@@ -2027,7 +2397,7 @@ def on_maze_key(state, code):
         return True
     if code == KEY_S:
         found = search_square(state)
-        if found in ("totem", "egg", "doubloon", "stone", "hatch"):
+        if found in ("totem", "egg", "doubloon", "stone", "hatch", "lens"):
             bank(state)
         return True
     if code == KEY_M:
@@ -2156,6 +2526,10 @@ def on_key(state, code, shift=False, repeat=False):
         return on_totem_key(state, code)
     if screen == "banner":
         return on_banner_key(state, code)
+    if screen == "puzzle":
+        return on_puzzle_key(state, code)
+    if screen == "choice":
+        return on_choice_key(state, code)
     if screen == "message":
         return False
     return on_title_key(state, code)
@@ -2701,6 +3075,11 @@ PROOFS = (
     "dust-colossus.png",
     "mars-tragedy.png",
     "red-reliquary.png",
+    "earth-unlock.png",
+    "earth-corridor.png",
+    "earth-puzzle.png",
+    "earth-item-choice.png",
+    "home-lens.png",
 )
 
 
@@ -2862,6 +3241,46 @@ def dump_proofs(directory):
     show_banner(book, reliquary_lines(book["hero"]), "hub", "mars")
     write_png(os.path.join(directory, "red-reliquary.png"), render(book))
 
+    opened = new_state()
+    opened["hero"] = _shot_hero()
+    opened["hero"]["star_ring_socket"] = "open"
+    opened["hero"]["earth_unlocked"] = True
+    show_banner(opened, (
+        "THE RING OPENS",
+        "You fit the half star-ring.",
+        "The empty socket takes it.",
+        "A hidden way to Earth stands open.",
+    ), "maze", "venus")
+    write_png(os.path.join(directory, "earth-unlock.png"), render(opened))
+
+    walk = _posed("earth-1", 4, 1, 1, "Pale light. The ruin is quiet.")
+    write_png(os.path.join(directory, "earth-corridor.png"), render(walk))
+
+    shrine = new_state()
+    shrine["hero"] = _shot_hero()
+    enter_floor(shrine["hero"], "earth-1")
+    open_puzzle(shrine, "A")
+    shrine["cursor"] = 1
+    write_png(os.path.join(directory, "earth-puzzle.png"), render(shrine))
+
+    pick = new_state()
+    pick["hero"] = _shot_hero()
+    pick["hero"]["earth_item"] = "Anchor Stone"
+    pick["pending_item"] = "Seed of Glass"
+    pick["screen"] = "choice"
+    pick["cursor"] = 0
+    write_png(os.path.join(directory, "earth-item-choice.png"), render(pick))
+
+    lens = new_state()
+    lens["hero"] = _shot_hero()
+    lens["hero"]["home_lens"] = True
+    show_banner(lens, (
+        "THE HOME LENS",
+        "The ninth piece of the Star Latch.",
+        LENS_LINE,
+    ), "maze", "earth")
+    write_png(os.path.join(directory, "home-lens.png"), render(lens))
+
 
 def png_size(data):
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or data[12:16] != b"IHDR":
@@ -2873,7 +3292,7 @@ def _assert_store():
     root = os.path.dirname(HERE)
     manifest = json.load(open(os.path.join(root, "app-builder.json"), encoding="utf-8"))
     assert manifest["package_name"] == "sol-ascent"
-    assert manifest["version"] == "0.5.0-1"
+    assert manifest["version"] == "0.6.0-1"
     assert manifest["bin_name"] == "sol-ascent"
     store = manifest["store"]
     assert len(store["summary"].strip()) <= 80
@@ -3231,9 +3650,96 @@ def self_test():
         os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
         save_hero(aged)
         lifted, err = load_hero()
-        assert err is None and lifted["version"] == 5
+        assert err is None and lifted["version"] == 6
+        assert lifted["earth_unlocked"] is False and lifted["earth_item"] == ""
         assert lifted["earth_clue"] is False and lifted["items"] == [] and lifted["drake"] == ""
         assert lifted["mazes"]["mercury-1"]["x"] == aged["mazes"]["mercury-1"]["x"]
+    os.environ.pop("SOL_ASCENT_SAVE", None)
+
+    seeker = make_hero("Nyx", "wedge", "2026-12-08")
+    seeker["star_ring_socket"] = "empty"
+    seeker["earth_clue"] = True
+    seeker["items"] = ["Half Star-Ring"]
+    seeker["bosses"] = ["veiled-countess"]
+    ring = new_state()
+    ring["hero"] = seeker
+    ring["screen"] = "maze"
+    enter_floor(seeker, "venus-3")
+    bx, by = mazes.find_char("venus-3", "B")
+    maze_of(seeker)["x"], maze_of(seeker)["y"] = bx, by
+    assert fit_or_enter_earth(ring) is True
+    assert seeker["star_ring_socket"] == "open" and seeker["earth_unlocked"] is True
+    assert fit_or_enter_earth(ring) is True
+    assert seeker["place"] == "earth-1"
+    assert "Earth portal" in hub_items(seeker)
+    quiet = new_state()
+    quiet["hero"] = seeker
+    quiet["screen"] = "maze"
+    quiet["today"] = "2026-12-08"
+    quiet["rng"] = Seq([0])
+    maze_of(seeker)["facing"] = 1
+    before = seeker["fights_used"]
+    assert on_key(quiet, KEY_UP, False)
+    assert quiet["screen"] == "maze" and seeker["fights_used"] == before
+    puzzle = new_state()
+    puzzle["hero"] = seeker
+    open_puzzle(puzzle, "A")
+    puzzle["cursor"] = 0
+    assert on_key(puzzle, KEY_ENTER, False)
+    assert puzzle["screen"] == "puzzle" and "Try again" in puzzle["notice"]
+    puzzle["cursor"] = 1
+    assert on_key(puzzle, KEY_ENTER, False)
+    assert seeker["earth_item"] == "Anchor Stone"
+    assert "anchor" in seeker["earth_puzzles"]
+    open_puzzle(puzzle, "R")
+    puzzle["cursor"] = 1
+    assert on_key(puzzle, KEY_ENTER, False)
+    assert puzzle["screen"] == "choice"
+    puzzle["cursor"] = 1
+    assert on_key(puzzle, KEY_ENTER, False)
+    assert seeker["earth_item"] == "Seed of Glass"
+    assert earth_effect(seeker) == "Caltrops and smoke. Escape holds."
+    lens_state = new_state()
+    lens_state["hero"] = seeker
+    lens_state["screen"] = "maze"
+    enter_floor(seeker, "earth-1")
+    lx, ly = mazes.find_char("earth-1", "L")
+    maze_of(seeker)["x"], maze_of(seeker)["y"] = lx, ly
+    assert claim_square(lens_state, "L") == "lens"
+    assert seeker["home_lens"] is True and "home-lens" in seeker["relics"]
+    ox, oy = mazes.find_char("earth-1", "O")
+    maze_of(seeker)["x"], maze_of(seeker)["y"] = ox, oy
+    assert claim_square(lens_state, "O") is None
+    assert "earth" not in seeker["glyph_stones"]
+    assert search_square(lens_state) == "stone"
+    assert "earth" in seeker["glyph_stones"]
+    tank = make_hero("Nyx", "vanguard", "2026-12-08")
+    tank["earth_item"] = "Anchor Stone"
+    assert hero_guard(tank) == tank["def"] + 2
+    tank["hp"] = 1
+    logs, outcome = apply_combat(tank, {"name": "Rat", "hp": 9, "max_hp": 9, "atk": 20, "def": 0, "xp": 1, "gold": 1, "art": ()}, "defend", Seq([2]))
+    assert outcome == "continue" and tank["hp"] == 1
+    glass = make_hero("Nyx", "vanguard", "2026-12-08")
+    glass["earth_item"] = "Seed of Glass"
+    glass["item_ready"] = True
+    glass["hp"] = 1
+    _logs, outcome = apply_combat(glass, {"name": "Rat", "hp": 9, "max_hp": 9, "atk": 20, "def": 0, "xp": 1, "gold": 1, "art": ()}, "defend", Seq([2]))
+    assert outcome == "continue" and glass["hp"] == 1 and glass["item_ready"] is False
+    rest_glass(glass)
+    assert glass["item_ready"] is True
+    for mark in "SXARCLO":
+        assert mazes.find_char("earth-1", mark)
+    old = make_hero("Nyx", "wedge", "2026-12-08")
+    old["version"] = 5
+    for key in ("earth_unlocked", "earth_puzzles", "earth_item", "home_lens", "item_ready"):
+        old.pop(key)
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
+        save_hero(old)
+        lifted6, err = load_hero()
+        assert err is None and lifted6["version"] == 6
+        assert lifted6["earth_unlocked"] is False and lifted6["home_lens"] is False
+        assert lifted6["earth_item"] == "" and lifted6["earth_puzzles"] == []
     os.environ.pop("SOL_ASCENT_SAVE", None)
 
     naming = new_state()
@@ -3360,7 +3866,7 @@ def self_test():
             legacy.pop("place", None)
             save_hero(legacy)
             migrated, err = load_hero()
-            assert err is None and migrated["version"] == 5
+            assert err is None and migrated["version"] == 6
             assert migrated["place"] == "mercury-1"
             assert migrated["earth_clue"] is False and migrated["drake"] == ""
             assert (migrated["mazes"]["mercury-1"]["x"], migrated["mazes"]["mercury-1"]["y"]) == (1, 1)
@@ -3375,7 +3881,7 @@ def self_test():
             del v2["place"]
             save_hero(v2)
             migrated, err = load_hero()
-            assert err is None and migrated["version"] == 5
+            assert err is None and migrated["version"] == 6
             assert migrated["totems"] == ["mercury-1"]
             assert "totem" not in migrated and "maze" not in migrated
 

@@ -13,7 +13,7 @@ The title offers **New game**, **Continue**, and **Quit**. A new hero is letters
 - **Palmer the Star-Seer**, a mage. Hard hit, thin hide.
 - **Wedge**, a thief and pirate. Light fingers, and she runs well.
 
-The waystation heals for 10 gold, shows stats, saves, and opens the Mercury portal. With the Mercury key, the Venus portal is live. With the Venus key, the Mars portal is live and Drake offers to climb. After Mars, Jupiter is listed and still shut. Floors are walked in first person. **F** or up steps forward. **Z** or left turns left. **C** or right turns right. **X** or down turns around. **S** searches the square you are standing on. **M** shows the squares you have visited. A forward step can start a fight, and a fight spends one of the day's 20. The count resets when the local date changes. Each floor hides one tiki totem, and it only appears if you search that square. A floor's sealed door opens after you step on that floor's stairs. Venus has three floors. Mars has three floors. The Dust Colossus waits at the top of Mars. The save remembers each floor, the keys, the relics, Drake, and the half star-ring. An older save still opens.
+The waystation heals for 10 gold, shows stats, saves, and opens the Mercury portal. With the Mercury key, the Venus portal is live. With the Venus key, the Mars portal is live and Drake offers to climb. After Mars, Jupiter is listed and still shut. Floors are walked in first person. **F** or up steps forward. **Z** or left turns left. **C** or right turns right. **X** or down turns around. **S** searches the square you are standing on. **M** shows the squares you have visited. A forward step can start a fight, and a fight spends one of the day's 20. The count resets when the local date changes. Each floor hides one tiki totem, and it only appears if you search that square. A floor's sealed door opens after you step on that floor's stairs. Venus has three floors. Mars has three floors. The Dust Colossus waits at the top of Mars. The save remembers each floor, the keys, the relics, Drake, and the half star-ring. Fit that ring in the Countess's room to open Earth. Earth has no fights. Three shrines each offer a relic, and you may keep only one. The Home Lens waits in the inner room. An older save still opens.
 
 Combat is attack, defend, run, or a tonic. One enemy, the Brass Scarab, has an ASCII portrait. Winning pays gold and XP. Enough XP raises level, hit points, attack, and defense. If you drop, the dock hauls you back with half your gold.
 
@@ -31,13 +31,13 @@ The package depends only on `python3`. It draws on the framebuffer and reads the
 `USER` is the username from the first-boot wizard.
 
 ```bash
-scp dist/sol-ascent_0.5.0-1_arm64.deb USER@DEVICE:/tmp/
+scp dist/sol-ascent_0.6.0-1_arm64.deb USER@DEVICE:/tmp/
 ssh USER@DEVICE
-sudo apt install /tmp/sol-ascent_0.5.0-1_arm64.deb
+sudo apt install /tmp/sol-ascent_0.6.0-1_arm64.deb
 systemctl --user restart APPLaunch
 ```
 
-From the directory that contains the file, `sudo apt install ./sol-ascent_0.5.0-1_arm64.deb` also works.
+From the directory that contains the file, `sudo apt install ./sol-ascent_0.6.0-1_arm64.deb` also works.
 
 The install adds each user under `/home` to the `video` and `input` groups. That applies on the next login. If the screen stays black or keys do nothing, reboot once, then open the app again.
 
@@ -58,7 +58,7 @@ sudo apt install python3 dpkg-dev
 ./packaging/build-deb.sh
 ```
 
-The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_0.5.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
+The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_0.6.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
 
 ## Uninstall
 
