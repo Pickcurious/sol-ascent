@@ -1,6 +1,6 @@
 # Sol Ascent
 
-A BBS-door RPG for the M5Stack CardputerZero, in the vein of Legend of the Red Dragon. One hero. Twenty fights a day. Mercury has two floors; this slice is floor 1, and the door to floor 2 is locked.
+Sol Ascent `1.0.1-1` is a retro BBS-door text RPG for the M5Stack CardputerZero (C154 / C155, 320×170 framebuffer). Create a hero, rest at the Waystation, and portal outward from Mercury to Pluto and beyond. Daily turns, first-person dungeon corridors, ASCII bosses, relics, secret weapons, and on-device saves.
 
 The device is a Raspberry Pi CM0 running Raspberry Pi OS. APPLaunch starts the app. Drawing goes to the Linux framebuffer (`/dev/fb0`, or `APPLAUNCH_LINUX_FBDEV_DEVICE`). Keys come from evdev, preferring `/dev/input/cardputer-zero-internal`.
 
@@ -13,11 +13,11 @@ The title offers **New game**, **Continue**, and **Quit**. A new hero is letters
 - **Palmer the Star-Seer**, a mage. Hard hit, thin hide.
 - **Wedge**, a thief and pirate. Light fingers, and she runs well.
 
-The waystation heals for 10 gold, shows stats, saves, and opens the Mercury portal. With the Mercury key, the Venus portal is live. With the Venus key, the Mars portal is live and Drake offers to climb. After Saturn, Uranus, Neptune, and Pluto open in turn. The 8th key opens Vigil at the galactic center. Floors are walked in first person. **F** or up steps forward. **Z** or left turns left. **C** or right turns right. **X** or down turns around. **S** searches the square you are standing on. **M** shows the squares you have visited. A forward step can start a fight, and a fight spends one of the day's 20. The count resets when the local date changes. Each floor hides one tiki totem, and it only appears if you search that square. A floor's sealed door opens after you step on that floor's stairs. Venus has three floors. Mars has three floors. The Dust Colossus waits at the top of Mars. The save remembers each floor, the keys, the relics, Drake, and the half star-ring. Fit that ring in the Countess's room to open Earth. Earth has no fights. Three shrines each offer a relic, and you may keep only one. The Home Lens waits in the inner room. An older save still opens.
+The Waystation heals for 10 gold, shows stats, saves, and opens the next portal as you earn keys. Floors are walked in first person. A forward step can start a fight, and a fight spends one of the day's 20 turns. The count resets when the local date changes. Each floor hides a tiki totem that appears only if you search that square. Stairs open that floor's sealed door. Bosses wait at the top of each climb. Relics and secret weapons stay with the hero. An older save still opens.
 
-Combat is attack, defend, run, or a tonic. One enemy, the Brass Scarab, has an ASCII portrait. Winning pays gold and XP. Enough XP raises level, hit points, attack, and defense. If you drop, the dock hauls you back with half your gold.
+Combat is attack, defend, run, or a tonic. Winning pays gold and XP. Enough XP raises level, hit points, attack, and defense. If you drop, the dock hauls you back with half your gold.
 
-**Save** writes `~/.config/sol-ascent/save.json` by replacing a temp file in that directory. The game also banks a save when the hero is created, when you heal, when a fight ends, when you take the totem, and when you climb back to the dock. `SOL_ASCENT_SAVE` can point at a different file, or at a directory that should contain `save.json`. A damaged save stays on the title with an error instead of crashing. **Continue** reads that file.
+**Save** writes `~/.config/sol-ascent/save.json` by replacing a temp file in that directory. The game also banks a save when the hero is created, when you heal, when a fight ends, when you take a totem, and when you climb back to the dock. `SOL_ASCENT_SAVE` can point at a different file, or at a directory that should contain `save.json`. A damaged save stays on the title with an error instead of crashing. **Continue** reads that file.
 
 ## Requirements
 
@@ -74,3 +74,7 @@ Screenshots in `screenshots/` are frames the app renders at 320×170. They were 
 ## Hardware notes
 
 The framebuffer path accepts 16 bpp and 32 bpp and reads the channel offsets from the driver. RGB565 is the expected 16 bpp layout on the ST7789, and it is unconfirmed until the package is opened on a device. Menus accept arrow key codes (`KEY_UP` 103, `KEY_DOWN` 108, `KEY_LEFT` 105, `KEY_RIGHT` 106) and the bare F / X / Z / C keys. Which codes Fn+arrow actually emits on the TCA8418 is unconfirmed on hardware. If Fn+arrow does nothing, F and X still move menus.
+
+## License
+
+MIT. See `LICENSE`.

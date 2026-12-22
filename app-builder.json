@@ -3,18 +3,19 @@
   "package_name": "sol-ascent",
   "version": "1.0.1-1",
   "bin_name": "sol-ascent",
-  "description": "BBS-door RPG on CardputerZero",
+  "description": "Retro BBS-door RPG for CardputerZero",
   "store": {
-    "summary": "BBS-door RPG. One hero climbs the inner planets.",
-    "description": "Sol Ascent is a Legend of the Red Dragon style door game for the CardputerZero. Mercury and Venus are open. Mars has three floors, Drake, and the Dust Colossus. Earth is a hidden ruin with three shrines and the Home Lens. Jupiter is still dark. Saves live in ~/.config/sol-ascent/.",
+    "summary": "Retro BBS-door RPG: portal from Mercury to Pluto and beyond on CardputerZero.",
+    "description": "Sol Ascent is a retro BBS-door text RPG for the M5Stack CardputerZero. Create a hero, rest at the Waystation, and portal outward from Mercury through the outer planets. Walk first-person dungeon corridors, spend a limited number of fights each day, face ASCII bosses, gather relics, and forge secret weapons. Progress saves on the device.",
     "categories": [
       "Games"
     ],
     "screenshots": [
       "screenshots/title.png",
-      "screenshots/class.png",
       "screenshots/hub.png",
-      "screenshots/combat.png",
+      "screenshots/corridor.png",
+      "screenshots/boss.png",
+      "screenshots/jupiter.png",
       "screenshots/totem.png"
     ],
     "icon": "assets/sol-ascent.png",
