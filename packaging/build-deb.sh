@@ -76,7 +76,7 @@ import tarfile
 deb = sys.argv[1]
 info = subprocess.check_output(["dpkg-deb", "-I", deb], text=True)
 listing = subprocess.check_output(["dpkg-deb", "-c", deb], text=True)
-for field in ("Architecture: arm64", "Depends: python3", "Package: sol-ascent", "Version: 0.8.0-1"):
+for field in ("Architecture: arm64", "Depends: python3", "Package: sol-ascent", "Version: 0.9.0-1"):
     if field not in info:
         raise SystemExit("control missing " + field)
 if "systemd" in listing:
