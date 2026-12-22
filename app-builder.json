@@ -1,7 +1,7 @@
 {
   "app_name": "Sol Ascent",
   "package_name": "sol-ascent",
-  "version": "0.7.0-1",
+  "version": "0.8.0-1",
   "bin_name": "sol-ascent",
   "description": "BBS-door RPG on CardputerZero",
   "store": {
