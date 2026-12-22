@@ -259,7 +259,7 @@ URANUS_OPEN = "The Uranus gate stands open."
 NEPTUNE_OPEN = "The Neptune gate stands open."
 PLUTO_OPEN = "The Pluto gate stands open."
 VIGIL_OPEN = "The 8th key turns inward. Vigil is open."
-SYSOP_LINE = "The sysop files a report. The daily count was the watch."
+SYSOP_LINE = "Sysop files reports. Daily turns are the watch."
 DECODED_LINE = "Nine stones: someone stands behind the watchers."
 EXILE_LINE = "Relics are lenses. They let the watchers reach Earth."
 NAME_LINE = "Carved with your name before you were born."
@@ -2515,8 +2515,14 @@ def render_stats(state, board):
     if "exiles-name" in hero.get("relics", []):
         lines = lines + ("Exile's Name: {}".format(hero["name"]),)
     board.center_text(0, "STATS", AMBER)
-    for index, line in enumerate(lines):
-        board.write(2, 2 + index, line[:COLS - 4], INK)
+    row = 2
+    for line in lines:
+        parts = wrap_text(line, COLS - 4) if line.startswith("Inventory:") else (line[:COLS - 4],)
+        for part in parts:
+            if row >= ROWS - 1:
+                break
+            board.write(2, row, part, INK)
+            row += 1
     footer(board, "OK or ESC back")
 
 
@@ -4787,7 +4793,7 @@ def _assert_store():
     root = os.path.dirname(HERE)
     manifest = json.load(open(os.path.join(root, "app-builder.json"), encoding="utf-8"))
     assert manifest["package_name"] == "sol-ascent"
-    assert manifest["version"] == "1.0.0-1"
+    assert manifest["version"] == "1.0.1-1"
     assert manifest["bin_name"] == "sol-ascent"
     store = manifest["store"]
     assert len(store["summary"].strip()) <= 80
@@ -5441,6 +5447,47 @@ def self_test():
     for floor_id in ("vigil-1", "vigil-2", "vigil-3"):
         assert len(mazes.rows_of(floor_id)) == len(mazes.rows_of(floor_id)[0])
         assert mazes.find_char(floor_id, "T")
+    for floor_id, spec in mazes.FLOORS.items():
+        if floor_id in ("mercury-1",) or spec["planet"] == "earth" and floor_id != "earth-1":
+            continue
+        if spec["planet"] not in ("mercury", "venus", "mars", "earth", "jupiter", "saturn", "uranus", "neptune", "pluto", "vigil"):
+            continue
+        if floor_id == "mercury-1":
+            continue
+        sx, sy = mazes.find_char(floor_id, "S")
+        exits = [
+            mazes.tile(floor_id, sx + dx, sy + dy)
+            for dx, dy in mazes.DIRS
+            if mazes.tile(floor_id, sx + dx, sy + dy) != "#"
+        ]
+        assert exits and exits != ["X"], floor_id
+        walker = make_hero("Nyx", "wedge", "2026-12-08")
+        enter_floor(walker, floor_id)
+        step = new_state()
+        step["hero"] = walker
+        step["screen"] = "maze"
+        step["today"] = "2026-12-08"
+        step["rng"] = Seq([99])
+        maze = maze_of(walker)
+        maze["facing"] = 1
+        assert on_key(step, KEY_F)
+        assert walker["place"] == floor_id and step["screen"] == "maze", floor_id
+    assert len(SYSOP_LINE) <= COLS - 2
+    packed = make_hero("Nyx", "vanguard", "2026-12-08")
+    packed["totems"] = ["floor"] * 12
+    packed["doubloons"] = 4
+    packed["god_weapon"] = True
+    packed["saturn_weapon"] = True
+    packed["ice_weapon"] = True
+    packed["earth_item"] = "Old Earth Compass"
+    packed["home_lens"] = True
+    stats_state = new_state()
+    stats_state["hero"] = packed
+    stats_state["screen"] = "stats"
+    stats_board = Board()
+    render_stats(stats_state, stats_board)
+    joined = " ".join("".join(row) for row in stats_board.chars)
+    assert "God Weapon III" in joined and "Home Lens" in joined
     keeper = spawn_archivist()
     brace5 = make_hero("Nyx", "vanguard", "2026-12-08")
     _logs, outcome = apply_combat(brace5, keeper, "attack", Seq([0, 0]))

@@ -31,13 +31,13 @@ The package depends only on `python3`. It draws on the framebuffer and reads the
 `USER` is the username from the first-boot wizard.
 
 ```bash
-scp dist/sol-ascent_1.0.0-1_arm64.deb USER@DEVICE:/tmp/
+scp dist/sol-ascent_1.0.1-1_arm64.deb USER@DEVICE:/tmp/
 ssh USER@DEVICE
-sudo apt install /tmp/sol-ascent_1.0.0-1_arm64.deb
+sudo apt install /tmp/sol-ascent_1.0.1-1_arm64.deb
 systemctl --user restart APPLaunch
 ```
 
-From the directory that contains the file, `sudo apt install ./sol-ascent_1.0.0-1_arm64.deb` also works.
+From the directory that contains the file, `sudo apt install ./sol-ascent_1.0.1-1_arm64.deb` also works.
 
 The install adds each user under `/home` to the `video` and `input` groups. That applies on the next login. If the screen stays black or keys do nothing, reboot once, then open the app again.
 
@@ -58,7 +58,7 @@ sudo apt install python3 dpkg-dev
 ./packaging/build-deb.sh
 ```
 
-The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_1.0.0-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
+The script runs the self-test, writes the 320×170 screenshots, writes the 256×256 icon, and prints `dpkg-deb -I` / `dpkg-deb -c`. The package is `dist/sol-ascent_1.0.1-1_arm64.deb`. It is pure Python with `Architecture: arm64`. GitHub Actions runs the same script (workflow **Build arm64 deb**).
 
 ## Uninstall
 
