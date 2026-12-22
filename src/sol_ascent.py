@@ -241,7 +241,7 @@ HEAL_COST = 10
 NAME_MAX = 12
 TONIC_HEAL = 8
 STEP_ENCOUNTER = 40
-SAVE_VERSION = 9
+SAVE_VERSION = 10
 XP_STEP = 20
 DOUBLOON_GOLD = 15
 PORTAL_GOAL = 8
@@ -257,7 +257,16 @@ JUPITER_OPEN = "The Jupiter gate stands open."
 SATURN_OPEN = "The Saturn gate stands open."
 URANUS_OPEN = "The Uranus gate stands open."
 NEPTUNE_OPEN = "The Neptune gate stands open."
-PLUTO_MSG = "Coming soon. The Pluto gate is dark."
+PLUTO_OPEN = "The Pluto gate stands open."
+VIGIL_OPEN = "The 8th key turns inward. Vigil is open."
+SYSOP_LINE = "The sysop files a report. The daily count was the watch."
+DECODED_LINE = "Nine stones: someone stands behind the watchers."
+EXILE_LINE = "Relics are lenses. They let the watchers reach Earth."
+NAME_LINE = "Carved with your name before you were born."
+ARCHIVIST_LINE = "The city has logged every climber and every turn."
+LATCH_LINE = "The relics seat into the Star Latch."
+LATCH_NINE = "All 9 Star Latch pieces lock in."
+STONE_HOOK = "The nine stones agree: the watchers answer to someone else."
 TILT_LINE = "The way out doesn't go past Pluto. It turns inward, to the galactic center."
 CHOIR_LINE = "The watchers have spoken to us all along, through myth and old legends."
 ICE_COST = 80
@@ -277,8 +286,10 @@ DRAKE_CLASS = {
     "vanguard": "The Vanguard order branded Drake a deserter.",
     "palmer": "Palmer had heard Drake's name in the hum.",
 }
-STONE_NO = {"mercury": 1, "venus": 2, "mars": 3, "jupiter": 4, "saturn": 5, "uranus": 6, "neptune": 7, "earth": 9}
-SEARCH_STONES = ("earth", "jupiter", "saturn", "uranus", "neptune")
+STONE_NO = {"mercury": 1, "venus": 2, "mars": 3, "jupiter": 4, "saturn": 5, "uranus": 6, "neptune": 7, "pluto": 8, "earth": 9}
+SEARCH_STONES = ("earth", "jupiter", "saturn", "uranus", "neptune", "pluto")
+STONE_PATH = ("mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto", "earth")
+ENDINGS = ("join", "watch", "dig")
 EARTH_ITEMS = ("Anchor Stone", "Seed of Glass", "Old Earth Compass")
 LENS_LINE = "Earth is one of the worlds being watched, not the prize."
 PUZZLES = {
@@ -611,6 +622,56 @@ ORACLE_ART = (
     "          |",
     "        __|__",
 )
+WRAITH_ART = (
+    "     .~~.",
+    "    ( .. )",
+    "     )  (",
+)
+EDGE_ART = (
+    "     .--.",
+    "    /|++|\\",
+    "     |__|",
+)
+NULL_ART = (
+    "     /\\  /\\",
+    "    (  --  )",
+    "     \\_==_/",
+)
+FOLD_ART = (
+    "     /\\/\\",
+    "    | ++ |",
+    "     \\/\\/",
+)
+SHELF_ART = (
+    "     [==]",
+    "     |##|",
+    "     [==]",
+)
+SERAPH_ART = (
+    "     \\||/",
+    "     (oo)",
+    "      /\\",
+)
+EXILE_ART = (
+    "      .-----.",
+    "     /  .-.  \\",
+    "    |  | o |  |",
+    "    |   '-'   |",
+    "     \\   |   /",
+    "      '--|--'",
+    "        / \\",
+    "       /   \\",
+)
+ARCHIVIST_ART = (
+    "     .---------.",
+    "    /  .-----.  \\",
+    "   |  |  # #  |  |",
+    "   |  |  ---  |  |",
+    "    \\  '-----'  /",
+    "     '--|   |--'",
+    "      [=|=|=|=]",
+    "      [=|=|=|=]",
+)
 CHOIRMASTER_ART = (
     "      .---------.",
     "     /  .-----.  \\",
@@ -759,6 +820,12 @@ ENEMIES = (
     {"id": "bell", "name": "Abyssal Bell", "hp": 74, "atk": 25, "def": 11, "xp": 72, "gold": 46, "art": BELL_ART},
     {"id": "canticle", "name": "Choir Canticle", "hp": 76, "atk": 25, "def": 10, "xp": 74, "gold": 48, "art": CANTICLE_ART},
     {"id": "trident", "name": "Trident Golem", "hp": 78, "atk": 26, "def": 12, "xp": 76, "gold": 50, "art": TRIDENT_ART},
+    {"id": "wraith", "name": "Frost Wraith", "hp": 80, "atk": 26, "def": 11, "xp": 78, "gold": 46, "art": WRAITH_ART},
+    {"id": "edge", "name": "Edge Sentinel", "hp": 82, "atk": 27, "def": 12, "xp": 80, "gold": 48, "art": EDGE_ART},
+    {"id": "nullhound", "name": "Null Hound", "hp": 84, "atk": 28, "def": 11, "xp": 82, "gold": 50, "art": NULL_ART},
+    {"id": "fold", "name": "Fold Watcher", "hp": 86, "atk": 28, "def": 12, "xp": 84, "gold": 52, "art": FOLD_ART},
+    {"id": "shelf", "name": "Shelf Construct", "hp": 88, "atk": 29, "def": 13, "xp": 86, "gold": 54, "art": SHELF_ART},
+    {"id": "seraph", "name": "Index Seraph", "hp": 90, "atk": 30, "def": 12, "xp": 88, "gold": 56, "art": SERAPH_ART},
 )
 
 TITLE_MENU = ("New game", "Continue", "Quit")
@@ -855,6 +922,9 @@ def make_hero(name, class_id, today):
         "ice_weapon": False,
         "ice_strike": False,
         "ice_level": 0,
+        "sysop_revealed": False,
+        "latch_seated": False,
+        "ending": "",
     }
 
 
@@ -957,6 +1027,10 @@ def migrate_hero(data):
     data["ice_weapon"] = bool(data.get("ice_weapon"))
     data["ice_strike"] = bool(data.get("ice_strike"))
     data["ice_level"] = data.get("ice_level") if _int_field(data.get("ice_level")) else 0
+    data["sysop_revealed"] = bool(data.get("sysop_revealed"))
+    data["latch_seated"] = bool(data.get("latch_seated"))
+    ending = data.get("ending")
+    data["ending"] = ending if ending in ENDINGS else ""
     data["earth_clue"] = bool(data.get("earth_clue"))
     data["items"] = list(data.get("items") or [])
     drake = data.get("drake")
@@ -1001,7 +1075,7 @@ def validate_hero(data):
             raise ValueError("save " + key)
     if not _int_field(data.get("doubloons")):
         raise ValueError("save doubloons")
-    for key in ("got_doubloon", "floor1_stairs", "red_dragon", "earth_clue", "earth_unlocked", "home_lens", "item_ready", "god_weapon", "god_strike", "saturn_weapon", "saturn_strike", "cargo_pod", "ice_weapon", "ice_strike"):
+    for key in ("got_doubloon", "floor1_stairs", "red_dragon", "earth_clue", "earth_unlocked", "home_lens", "item_ready", "god_weapon", "god_strike", "saturn_weapon", "saturn_strike", "cargo_pod", "ice_weapon", "ice_strike", "sysop_revealed", "latch_seated"):
         if not isinstance(data.get(key), bool):
             raise ValueError("save " + key)
     if data.get("star_ring_socket") not in ("", "empty", "open", "fitted"):
@@ -1012,6 +1086,8 @@ def validate_hero(data):
         raise ValueError("save god level")
     if data.get("drake") not in ("", "with", "gone"):
         raise ValueError("save drake")
+    if data.get("ending") not in ("",) + ENDINGS:
+        raise ValueError("save ending")
     name = data.get("name")
     if not isinstance(name, str) or not name.isalpha() or not 1 <= len(name) <= NAME_MAX:
         raise ValueError("save name")
@@ -1191,6 +1267,75 @@ def grant_choir(hero):
         hero["relics"].append("deep-choir")
     if "deep-choir-master" not in hero["bosses"]:
         hero["bosses"].append("deep-choir-master")
+
+
+def all_stones(hero):
+    held = set(hero.get("glyph_stones") or [])
+    return all(stone in held for stone in STONE_PATH)
+
+
+def eight_keys(hero):
+    keys = set(hero.get("portal_keys") or [])
+    return all(key in keys for key in (
+        "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto",
+    ))
+
+
+def spawn_exile():
+    return {
+        "name": "The Exile",
+        "hp": 108,
+        "max_hp": 108,
+        "atk": 23,
+        "def": 11,
+        "xp": 200,
+        "gold": 130,
+        "art": EXILE_ART,
+        "boss": True,
+        "reward": "exile",
+        "special": "exile",
+        "title": "THE EXILE",
+        "intro": "THE EXILE wears a climber's outline.",
+        "charging": False,
+        "phase": 0,
+    }
+
+
+def grant_exile(hero):
+    if "pluto" not in hero["portal_keys"]:
+        hero["portal_keys"].append("pluto")
+    if "exiles-name" not in hero["relics"]:
+        hero["relics"].append("exiles-name")
+    if "the-exile" not in hero["bosses"]:
+        hero["bosses"].append("the-exile")
+    hero["sysop_revealed"] = True
+    if hero.get("drake") == "with":
+        hero["drake"] = "gone"
+
+
+def spawn_archivist():
+    return {
+        "name": "The Archivist",
+        "hp": 120,
+        "max_hp": 120,
+        "atk": 25,
+        "def": 12,
+        "xp": 240,
+        "gold": 150,
+        "art": ARCHIVIST_ART,
+        "boss": True,
+        "reward": "archive",
+        "special": "archive",
+        "title": "THE ARCHIVIST",
+        "intro": ARCHIVIST_LINE,
+        "charging": False,
+        "phase": 0,
+    }
+
+
+def grant_archivist(hero):
+    if "the-archivist" not in hero["bosses"]:
+        hero["bosses"].append("the-archivist")
 
 
 def spawn_ringwright():
@@ -1380,12 +1525,15 @@ def search_square(state):
     if here == "O" and planet in SEARCH_STONES:
         if planet not in hero["glyph_stones"]:
             hero["glyph_stones"].append(planet)
-            show_banner(state, (
+            lines = [
                 "OLD EARTH STONE",
                 "A glyph nobody taught you.",
                 "This one is {} of {}.".format(STONE_NO[planet], STONE_GOAL),
                 "Stones held: {}.".format(len(hero["glyph_stones"])),
-            ), "maze", planet)
+            ]
+            if all_stones(hero):
+                lines.append(DECODED_LINE)
+            show_banner(state, tuple(lines), "maze", planet)
             return "stone"
         state["notice"] = "The niche is empty."
         return "seen"
@@ -1457,12 +1605,15 @@ def claim_square(state, here):
         if stone not in hero["glyph_stones"]:
             hero["glyph_stones"].append(stone)
             number = STONE_NO.get(stone, len(hero["glyph_stones"]))
-            show_banner(state, (
+            lines = [
                 "OLD EARTH STONE",
                 "A glyph nobody taught you.",
                 "This one is {} of {}.".format(number, STONE_GOAL),
                 "Stones held: {}.".format(len(hero["glyph_stones"])),
-            ), "maze")
+            ]
+            if all_stones(hero):
+                lines.append(DECODED_LINE)
+            show_banner(state, tuple(lines), "maze")
             return "stone"
     if here == "H" and not hero.get("earth_clue"):
         hero["earth_clue"] = True
@@ -1645,7 +1796,7 @@ def boss_reply(hero, enemy, defending, rng, logs):
     kind = enemy.get("special", "cinder")
     if enemy.get("charging"):
         enemy["charging"] = False
-        if kind in ("tilt", "choir"):
+        if kind in ("tilt", "choir", "exile", "archive"):
             if defending:
                 damage = max(1, incoming_damage(enemy["atk"], hero_guard(hero), rng.randrange(3), True) // 2)
                 logs.append("You brace. The heavy turn scrapes for {}.".format(damage))
@@ -1710,6 +1861,10 @@ def boss_reply(hero, enemy, defending, rng, logs):
             logs.append("The Oracle tips the horizon.")
         elif kind == "choir":
             logs.append("The Choir-Master draws a deep breath.")
+        elif kind == "exile":
+            logs.append("The Exile gathers the last cold.")
+        elif kind == "archive":
+            logs.append("The Archivist turns a heavy page.")
         else:
             logs.append("The Warden draws the sun in.")
         return logs, "continue"
@@ -1961,8 +2116,41 @@ def draw_neptune_scene(surf, pal):
     surf.fill(0, 104, SCREEN_W, SCREEN_H - 104, (8, 14, 36))
 
 
+def draw_pluto_scene(surf, pal):
+    horizon = pal["horizon"]
+    surf.fill(0, 0, SCREEN_W, horizon, pal["sky"])
+    for y, height, color in pal["clouds"]:
+        surf.fill(0, y, SCREEN_W, height, color)
+    sx, sy, radius = pal["sun_at"]
+    fill_circle(surf, sx, sy, radius, pal["sun"])
+    surf.fill(0, horizon, SCREEN_W, SCREEN_H - horizon, pal["ground"])
+    surf.fill(0, horizon, SCREEN_W, 2, pal["line"])
+    surf.fill(0, 104, SCREEN_W, SCREEN_H - 104, (10, 12, 18))
+
+
+def draw_vigil_scene(surf, pal):
+    horizon = pal["horizon"]
+    surf.fill(0, 0, SCREEN_W, horizon, pal["sky"])
+    for y, height, color in pal["clouds"]:
+        surf.fill(0, y, SCREEN_W, height, color)
+    for x in range(16, SCREEN_W, 24):
+        draw_line(surf, x, 10, x + 18, horizon - 4, pal["line"])
+        surf.fill(x + 4, horizon - 16, 8, 10, pal["opening"])
+    sx, sy, radius = pal["sun_at"]
+    fill_circle(surf, sx, sy, radius, pal["sun"])
+    surf.fill(0, horizon, SCREEN_W, SCREEN_H - horizon, pal["ground"])
+    surf.fill(0, horizon, SCREEN_W, 2, pal["line"])
+    surf.fill(0, 104, SCREEN_W, SCREEN_H - 104, (12, 8, 28))
+
+
 def draw_planet_scene(surf, planet):
     pal = mazes.PLANETS[planet]
+    if pal.get("frost"):
+        draw_pluto_scene(surf, pal)
+        return
+    if pal.get("city"):
+        draw_vigil_scene(surf, pal)
+        return
     if pal.get("tilt"):
         draw_uranus_scene(surf, pal)
         return
@@ -2233,6 +2421,8 @@ def hub_items(hero):
         items.append("Neptune portal")
     if "neptune" in hero.get("portal_keys", []):
         items.append("Pluto portal")
+    if eight_keys(hero):
+        items.append("Vigil portal")
     if hero.get("earth_unlocked"):
         items.append("Earth portal")
     if hero.get("totems") and not hero.get("god_weapon"):
@@ -2252,7 +2442,8 @@ def render_hub(state, board):
     if state["cursor"] >= len(items):
         state["cursor"] = 0
     board.write(1, 9, "WAYSTATION", AMBER)
-    fights = "fights {}/{}".format(left, DAILY_FIGHTS)
+    fights = "{} {}/{}".format(
+        "watch" if hero.get("sysop_revealed") else "fights", left, DAILY_FIGHTS)
     board.write(COLS - len(fights), 9, fights, CYAN)
     board.write(1, 10, "{}  -  {}".format(hero["name"], spec["name"]), INK)
     board.write(1, 11, "HP {}/{}  ATK {} DEF {}  GP {}".format(
@@ -2271,8 +2462,13 @@ def render_hub(state, board):
         shown = items[start:start + 6]
         local = state["cursor"] - start
     write_menu(board, shown, local, 13)
-    notice = state.get("notice") or "The dock window faces Mercury."
-    board.write(1, 19, notice[:COLS - 2], YELLOW if state.get("notice") else DIM)
+    if state.get("notice"):
+        notice = state.get("notice")
+    elif hero.get("sysop_revealed"):
+        notice = SYSOP_LINE
+    else:
+        notice = "The dock window faces Mercury."
+    board.write(1, 19, notice[:COLS - 2], YELLOW if state.get("notice") or hero.get("sysop_revealed") else DIM)
     footer(board, "F/X move   OK select   ESC title")
 
 
@@ -2314,6 +2510,10 @@ def render_stats(state, board):
         "Floor 1 stairs open the door to floor 2.",
         earth_effect(hero) or "No Earth relic held.",
     )
+    if all_stones(hero):
+        lines = lines + (DECODED_LINE,)
+    if "exiles-name" in hero.get("relics", []):
+        lines = lines + ("Exile's Name: {}".format(hero["name"]),)
     board.center_text(0, "STATS", AMBER)
     for index, line in enumerate(lines):
         board.write(2, 2 + index, line[:COLS - 4], INK)
@@ -2326,7 +2526,7 @@ def render_combat(state, board):
     floor = mazes.FLOORS[maze_of(hero)["id"]]
     title = enemy.get("title") or floor["title"]
     pal = mazes.PLANETS[floor["planet"]]
-    bright = floor["planet"] in ("jupiter", "saturn", "uranus", "neptune")
+    bright = floor["planet"] in ("jupiter", "saturn", "uranus", "neptune", "pluto", "vigil")
     if bright:
         board.bar(0)
     board.write(1, 0, title, AMBER)
@@ -2501,6 +2701,107 @@ def on_jupiter_key(state, code):
     return True
 
 
+def render_short(state, board, planet, last, label):
+    floors = short_floors(state["hero"], planet, last, label)
+    if state["cursor"] >= len(floors):
+        state["cursor"] = 0
+    shade_rows(board, (0, ROWS - 1))
+    board.center_text(0, "{} FLOORS".format(label.upper()), AMBER)
+    for index in range(len(floors)):
+        board.bar(2 + index)
+    write_menu(board, floors, state["cursor"], 2)
+    board.write(1, ROWS - 1, "F/X move   OK enter   ESC dock", INK)
+
+
+def on_short_key(state, code, planet, last, notice):
+    floors = short_floors(state["hero"], planet, last, planet.title())
+    delta = menu_delta(code)
+    if delta:
+        return move_cursor(state, delta, len(floors) or 1)
+    if code == KEY_ESC:
+        state["screen"] = "hub"
+        state["cursor"] = 0
+        return True
+    if code not in CONFIRM_KEYS:
+        return False
+    floor_id = "{}-{}".format(planet, state["cursor"] + 1)
+    enter_floor(state["hero"], floor_id)
+    state["screen"] = "maze"
+    state["cursor"] = 0
+    state["notice"] = notice
+    state["log"] = []
+    return True
+
+
+ENDING_MENU = (
+    "Join the watchers",
+    "Keep watching",
+    "Keep digging",
+)
+ENDING_BLURB = (
+    "Take a seat and watch humanity from the center.",
+    "Refuse a seat. Leave the Latch open.",
+    "Ask who stands behind the watchers.",
+)
+ENDING_EPILOGUE = {
+    "join": (
+        "YOU JOIN THE WATCHERS",
+        "You take a seat. Earth turns below, small and watched.",
+    ),
+    "watch": (
+        "YOU KEEP WATCHING",
+        "You refuse the seat. The Latch stays open. You keep looking.",
+    ),
+    "dig": (
+        "YOU KEEP DIGGING",
+        "You ask who stands behind the watchers, and you follow.",
+    ),
+}
+
+
+def render_ending(state, board):
+    shade_rows(board, (0, 2, 4, 5, 6, 8, 9, 10, ROWS - 1))
+    board.center_text(0, "THE LAST CHOICE", AMBER)
+    board.write(1, 2, "Past the Archivist, three doors.", INK)
+    write_menu(board, ENDING_MENU, state["cursor"], 4)
+    board.write(1, 8, ENDING_BLURB[state["cursor"] % 3][:COLS - 2], CYAN)
+    board.write(1, ROWS - 1, "F/X move   OK choose", INK)
+
+
+def on_ending_key(state, code):
+    delta = menu_delta(code)
+    if delta:
+        return move_cursor(state, delta, 3)
+    if code not in CONFIRM_KEYS:
+        return False
+    hero = state["hero"]
+    ending = ENDINGS[state["cursor"] % 3]
+    hero["ending"] = ending
+    lines = list(ENDING_EPILOGUE[ending])
+    if all_stones(hero):
+        lines.append(STONE_HOOK)
+    show_banner(state, tuple(lines), "part2", "vigil")
+    bank(state)
+    return True
+
+
+def render_part2(state, board):
+    shade_rows(board, tuple(range(ROWS)))
+    board.center_text(8, "PART 2", AMBER)
+    board.center_text(10, "The climb is logged. The trail continues.", INK)
+    footer(board, "OK title")
+
+
+def on_part2_key(state, code):
+    if code in CONFIRM_KEYS or code == KEY_ESC:
+        state["screen"] = "title"
+        state["cursor"] = 0
+        state["notice"] = ""
+        bank(state)
+        return True
+    return False
+
+
 def render_totem(state, board):
     board.center_text(0, "A NICHE IN THE WALL", AMBER)
     write_art(board, 2, TOTEM_ART, MAGENTA)
@@ -2513,7 +2814,7 @@ def render_totem(state, board):
 def render_banner(state, board):
     row = 3
     for index, line in enumerate(state.get("banner") or []):
-        if line in (EGG_LINE, RELIC_LINE, VEIL_LINE, RING_LINE, LENS_LINE, STORM_LINE, RING_SEAL_LINE, CARGO_LINE, TILT_LINE, CHOIR_LINE):
+        if line in (EGG_LINE, RELIC_LINE, VEIL_LINE, RING_LINE, LENS_LINE, STORM_LINE, RING_SEAL_LINE, CARGO_LINE, TILT_LINE, CHOIR_LINE, DECODED_LINE, EXILE_LINE, NAME_LINE, ARCHIVIST_LINE, LATCH_LINE, LATCH_NINE, STONE_HOOK, SYSOP_LINE):
             color = YELLOW
         elif index == 0:
             color = AMBER
@@ -2572,6 +2873,18 @@ def render(state):
     elif screen == "neptune" and state.get("hero"):
         render_ice(state, board, "neptune")
         backdrop = lambda surf: draw_planet_scene(surf, "neptune")
+    elif screen == "pluto" and state.get("hero"):
+        render_short(state, board, "pluto", 2, "Pluto")
+        backdrop = lambda surf: draw_planet_scene(surf, "pluto")
+    elif screen == "vigil" and state.get("hero"):
+        render_short(state, board, "vigil", 3, "Vigil")
+        backdrop = lambda surf: draw_planet_scene(surf, "vigil")
+    elif screen == "ending" and state.get("hero"):
+        render_ending(state, board)
+        backdrop = lambda surf: draw_planet_scene(surf, "vigil")
+    elif screen == "part2":
+        render_part2(state, board)
+        backdrop = lambda surf: draw_planet_scene(surf, "vigil")
     elif screen == "jupiter" and state.get("hero"):
         render_jupiter(state, board)
         backdrop = lambda surf: draw_planet_scene(surf, "jupiter")
@@ -2781,7 +3094,23 @@ def on_hub_key(state, code):
         state["notice"] = ""
         return True
     if item.startswith("Pluto"):
-        state["notice"] = PLUTO_MSG
+        state["screen"] = "pluto"
+        state["cursor"] = highest_short(hero, "pluto", 2) - 1
+        state["notice"] = ""
+        return True
+    if item.startswith("Vigil"):
+        if not hero.get("latch_seated"):
+            hero["latch_seated"] = True
+            lines = ["THE STAR LATCH", LATCH_LINE]
+            if hero.get("home_lens"):
+                lines.append(LATCH_NINE)
+            lines.append(VIGIL_OPEN)
+            show_banner(state, tuple(lines), "vigil", "vigil")
+            bank(state)
+            return True
+        state["screen"] = "vigil"
+        state["cursor"] = highest_short(hero, "vigil", 3) - 1
+        state["notice"] = ""
         return True
     if item == "God Weapon":
         if hero["gold"] < GOD_COST:
@@ -2920,6 +3249,21 @@ def ice_floors(hero, planet):
     return ["{} {}".format(label, n) for n in range(1, top + 1)]
 
 
+def highest_short(hero, planet, last):
+    best = 1
+    for n in range(2, last + 1):
+        if "{}-{}".format(planet, n - 1) in hero.get("stairs_found", []):
+            best = n
+        else:
+            break
+    return best
+
+
+def short_floors(hero, planet, last, label):
+    top = highest_short(hero, planet, last)
+    return ["{} {}".format(label, n) for n in range(1, top + 1)]
+
+
 def next_floor(floor_id):
     links = {
         "mercury-1": "mercury-2",
@@ -2944,6 +3288,16 @@ def next_floor(floor_id):
             if n < 7:
                 return "{}-{}".format(planet, n + 1)
             return None
+    if floor_id.startswith("pluto-"):
+        n = int(floor_id.split("-")[1])
+        if n < 2:
+            return "pluto-{}".format(n + 1)
+        return None
+    if floor_id.startswith("vigil-"):
+        n = int(floor_id.split("-")[1])
+        if n < 3:
+            return "vigil-{}".format(n + 1)
+        return None
     return links.get(floor_id)
 
 
@@ -2962,7 +3316,12 @@ def upstairs(floor_id):
             if floor_id.startswith("saturn-") and floor_id != "saturn-1"
             else (
                 "{}-{}".format(floor_id.split("-")[0], int(floor_id.split("-")[1]) - 1)
-                if (floor_id.startswith("uranus-") or floor_id.startswith("neptune-"))
+                if (
+                    floor_id.startswith("uranus-")
+                    or floor_id.startswith("neptune-")
+                    or floor_id.startswith("pluto-")
+                    or floor_id.startswith("vigil-")
+                )
                 and not floor_id.endswith("-1")
                 else None
             )
@@ -3122,6 +3481,8 @@ def step_forward(state):
             "saturn-11": ("ringwright", spawn_ringwright),
             "uranus-7": ("sideways-oracle", spawn_oracle),
             "neptune-7": ("deep-choir-master", spawn_choirmaster),
+            "pluto-2": ("the-exile", spawn_exile),
+            "vigil-3": ("the-archivist", spawn_archivist),
         }
         boss_id, spawn = bosses.get(maze["id"], ("cinder-warden", spawn_warden))
         if boss_id not in hero["bosses"]:
@@ -3129,6 +3490,10 @@ def step_forward(state):
             return True
         if maze["id"] == "venus-3":
             return fit_or_enter_earth(state)
+        if maze["id"] == "vigil-3" and not hero.get("ending"):
+            state["screen"] = "ending"
+            state["cursor"] = 0
+            return True
         state["notice"] = "The room is quiet now."
         return True
     if ch in PUZZLES:
@@ -3246,6 +3611,26 @@ def on_combat_key(state, code):
                 TILT_LINE,
                 "Keys {} of {}.".format(len(state["hero"]["portal_keys"]), PORTAL_GOAL),
             ), "hub", "uranus")
+        elif reward == "exile":
+            grant_exile(state["hero"])
+            show_banner(state, (
+                "THE EXILE FALLS",
+                "The Exile is Drake, rewritten as the lock.",
+                "Drake warns: relics are lenses, not trophies.",
+                EXILE_LINE,
+                "Pluto portal key is yours.",
+                "Relic: Exile's Name.",
+                NAME_LINE,
+                "Carved: {}.".format(state["hero"]["name"]),
+                "Keys {} of {}.".format(len(state["hero"]["portal_keys"]), PORTAL_GOAL),
+            ), "hub", "pluto")
+        elif reward == "archive":
+            grant_archivist(state["hero"])
+            show_banner(state, (
+                "THE ARCHIVIST FALLS",
+                ARCHIVIST_LINE,
+                "The shelves open on a choice.",
+            ), "ending", "vigil")
         elif reward == "choir":
             grant_choir(state["hero"])
             show_banner(state, (
@@ -3311,11 +3696,26 @@ def on_banner_key(state, code):
         if nxt == "reliquary":
             show_banner(state, reliquary_lines(state["hero"]), "hub", "mars")
             return True
+        if nxt == "ending":
+            state["screen"] = "ending"
+            state["cursor"] = 0
+            return True
+        if nxt == "part2":
+            state["screen"] = "part2"
+            state["cursor"] = 0
+            bank(state)
+            return True
+        if nxt == "vigil":
+            state["screen"] = "vigil"
+            state["cursor"] = highest_short(state["hero"], "vigil", 3) - 1
+            return True
         state["screen"] = nxt
         state["cursor"] = 0
         keys = state["hero"].get("portal_keys", [])
-        if state["screen"] == "hub" and "neptune" in keys:
-            state["notice"] = "The Pluto gate is dark."
+        if state["screen"] == "hub" and "pluto" in keys:
+            state["notice"] = SYSOP_LINE
+        elif state["screen"] == "hub" and "neptune" in keys:
+            state["notice"] = PLUTO_OPEN
         elif state["screen"] == "hub" and "uranus" in keys:
             state["notice"] = NEPTUNE_OPEN
         elif state["screen"] == "hub" and "saturn" in keys:
@@ -3372,6 +3772,14 @@ def on_key(state, code, shift=False, repeat=False):
         return on_ice_key(state, code, "uranus")
     if screen == "neptune":
         return on_ice_key(state, code, "neptune")
+    if screen == "pluto":
+        return on_short_key(state, code, "pluto", 2, "Charcoal dusk. The floor is frost.")
+    if screen == "vigil":
+        return on_short_key(state, code, "vigil", 3, "Indigo halls. The city is listening.")
+    if screen == "ending":
+        return on_ending_key(state, code)
+    if screen == "part2":
+        return on_part2_key(state, code)
     if screen == "message":
         return False
     return on_title_key(state, code)
@@ -3939,6 +4347,13 @@ PROOFS = (
     "neptune-corridor.png",
     "deep-choir-master.png",
     "deep-choir.png",
+    "pluto-corridor.png",
+    "exile-drake.png",
+    "exiles-name.png",
+    "vigil-corridor.png",
+    "archivist.png",
+    "ending-choices.png",
+    "part-2.png",
 )
 
 
@@ -4303,6 +4718,64 @@ def dump_proofs(directory):
     ), "hub", "neptune")
     write_png(os.path.join(directory, "deep-choir.png"), render(song))
 
+    frost = _posed("pluto-1", 4, 2, 1, "Charcoal dusk. The floor is frost.")
+    write_png(os.path.join(directory, "pluto-corridor.png"), render(frost))
+
+    exile = new_state()
+    exile["hero"] = _shot_hero()
+    enter_floor(exile["hero"], "pluto-2")
+    exile["today"] = "2026-12-08"
+    exile["screen"] = "combat"
+    exile["enemy"] = spawn_exile()
+    exile["log"] = ["THE EXILE wears a climber's outline."]
+    write_png(os.path.join(directory, "exile-drake.png"), render(exile))
+
+    named = new_state()
+    named["hero"] = _shot_hero()
+    grant_cinder(named["hero"])
+    grant_veil(named["hero"])
+    grant_mars(named["hero"])
+    grant_storm(named["hero"])
+    grant_ring(named["hero"])
+    grant_tilt(named["hero"])
+    grant_choir(named["hero"])
+    grant_exile(named["hero"])
+    show_banner(named, (
+        "THE EXILE FALLS",
+        "The Exile is Drake, rewritten as the lock.",
+        "Drake warns: relics are lenses, not trophies.",
+        EXILE_LINE,
+        "Pluto portal key is yours.",
+        "Relic: Exile's Name.",
+        NAME_LINE,
+        "Carved: {}.".format(named["hero"]["name"]),
+        "Keys {} of {}.".format(len(named["hero"]["portal_keys"]), PORTAL_GOAL),
+    ), "hub", "pluto")
+    write_png(os.path.join(directory, "exiles-name.png"), render(named))
+
+    city = _posed("vigil-1", 4, 2, 1, "Indigo halls. The city is listening.")
+    write_png(os.path.join(directory, "vigil-corridor.png"), render(city))
+
+    keeper = new_state()
+    keeper["hero"] = _shot_hero()
+    enter_floor(keeper["hero"], "vigil-3")
+    keeper["today"] = "2026-12-08"
+    keeper["screen"] = "combat"
+    keeper["enemy"] = spawn_archivist()
+    keeper["log"] = [ARCHIVIST_LINE]
+    write_png(os.path.join(directory, "archivist.png"), render(keeper))
+
+    pick = new_state()
+    pick["hero"] = _shot_hero()
+    pick["screen"] = "ending"
+    pick["cursor"] = 0
+    write_png(os.path.join(directory, "ending-choices.png"), render(pick))
+
+    sequel = new_state()
+    sequel["hero"] = _shot_hero()
+    sequel["screen"] = "part2"
+    write_png(os.path.join(directory, "part-2.png"), render(sequel))
+
 
 def png_size(data):
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or data[12:16] != b"IHDR":
@@ -4314,7 +4787,7 @@ def _assert_store():
     root = os.path.dirname(HERE)
     manifest = json.load(open(os.path.join(root, "app-builder.json"), encoding="utf-8"))
     assert manifest["package_name"] == "sol-ascent"
-    assert manifest["version"] == "0.9.0-1"
+    assert manifest["version"] == "1.0.0-1"
     assert manifest["bin_name"] == "sol-ascent"
     store = manifest["store"]
     assert len(store["summary"].strip()) <= 80
@@ -4674,7 +5147,7 @@ def self_test():
         os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
         save_hero(aged)
         lifted, err = load_hero()
-        assert err is None and lifted["version"] == 9
+        assert err is None and lifted["version"] == 10
         assert lifted["earth_unlocked"] is False and lifted["earth_item"] == ""
         assert lifted["earth_clue"] is False and lifted["items"] == [] and lifted["drake"] == ""
         assert lifted["mazes"]["mercury-1"]["x"] == aged["mazes"]["mercury-1"]["x"]
@@ -4745,7 +5218,7 @@ def self_test():
         os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
         save_hero(old7)
         lifted7, err = load_hero()
-        assert err is None and lifted7["version"] == 9
+        assert err is None and lifted7["version"] == 10
         assert lifted7["god_weapon"] is False and lifted7["god_level"] == 0
     os.environ.pop("SOL_ASCENT_SAVE", None)
 
@@ -4817,7 +5290,7 @@ def self_test():
         os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
         save_hero(old8)
         lifted8, err = load_hero()
-        assert err is None and lifted8["version"] == 9
+        assert err is None and lifted8["version"] == 10
         assert lifted8["saturn_weapon"] is False and lifted8["cargo_pod"] is False
     os.environ.pop("SOL_ASCENT_SAVE", None)
 
@@ -4892,7 +5365,7 @@ def self_test():
     pluto["screen"] = "hub"
     pluto["cursor"] = hub_items(ice).index("Pluto portal")
     assert on_key(pluto, KEY_ENTER, False)
-    assert pluto["notice"] == PLUTO_MSG and pluto["screen"] == "hub"
+    assert pluto["screen"] == "pluto" and pluto["quit"] is False
     stone7 = new_state()
     stone7["hero"] = ice
     stone7["screen"] = "maze"
@@ -4910,8 +5383,99 @@ def self_test():
         os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
         save_hero(old9)
         lifted9, err = load_hero()
-        assert err is None and lifted9["version"] == 9
+        assert err is None and lifted9["version"] == 10
         assert lifted9["ice_weapon"] is False and lifted9["ice_level"] == 0
+    os.environ.pop("SOL_ASCENT_SAVE", None)
+
+    edge = make_hero("Nyx", "vanguard", "2026-12-08")
+    edge["portal_keys"] = ["neptune"]
+    assert "Pluto portal" in hub_items(edge)
+    assert "Vigil portal" not in hub_items(edge)
+    frostgate = new_state()
+    frostgate["hero"] = edge
+    frostgate["screen"] = "hub"
+    frostgate["cursor"] = hub_items(edge).index("Pluto portal")
+    assert on_key(frostgate, KEY_ENTER, False)
+    assert frostgate["screen"] == "pluto"
+    for n, floor_id in ((1, "pluto-1"), (2, "pluto-2")):
+        assert len(mazes.rows_of(floor_id)) == len(mazes.rows_of(floor_id)[0])
+        assert mazes.find_char(floor_id, "T")
+    stone8 = new_state()
+    stone8["hero"] = edge
+    stone8["screen"] = "maze"
+    enter_floor(edge, "pluto-1")
+    sx, sy = mazes.find_char("pluto-1", "O")
+    maze_of(edge)["x"], maze_of(edge)["y"] = sx, sy
+    assert claim_square(stone8, "O") is None
+    assert search_square(stone8) == "stone"
+    assert "pluto" in edge["glyph_stones"]
+    exile = spawn_exile()
+    brace4 = make_hero("Nyx", "vanguard", "2026-12-08")
+    brace4["earth_item"] = "Old Earth Compass"
+    _logs, outcome = apply_combat(brace4, exile, "attack", Seq([0, 0]))
+    assert outcome == "continue"
+    _logs, outcome = apply_combat(brace4, exile, "attack", Seq([0]))
+    assert exile["charging"] is True and any("last cold" in line for line in _logs)
+    _logs, outcome = apply_combat(brace4, exile, "defend", Seq([0]))
+    assert any("heavy turn scrapes" in line for line in _logs)
+    _logs, outcome = apply_combat(brace4, spawn_exile(), "run", Seq([0]))
+    assert any("heat seals" in line for line in _logs)
+    grant_exile(edge)
+    assert "pluto" in edge["portal_keys"] and "exiles-name" in edge["relics"]
+    assert edge["sysop_revealed"] is True
+    assert NAME_LINE == "Carved with your name before you were born."
+    edge["portal_keys"] = [
+        "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto",
+    ]
+    edge["home_lens"] = True
+    assert "Vigil portal" in hub_items(edge)
+    latch = new_state()
+    latch["hero"] = edge
+    latch["screen"] = "hub"
+    latch["cursor"] = hub_items(edge).index("Vigil portal")
+    assert on_key(latch, KEY_ENTER, False)
+    assert latch["screen"] == "banner" and edge["latch_seated"] is True
+    assert LATCH_NINE in latch["banner"]
+    assert on_key(latch, KEY_ENTER, False)
+    assert latch["screen"] == "vigil"
+    for floor_id in ("vigil-1", "vigil-2", "vigil-3"):
+        assert len(mazes.rows_of(floor_id)) == len(mazes.rows_of(floor_id)[0])
+        assert mazes.find_char(floor_id, "T")
+    keeper = spawn_archivist()
+    brace5 = make_hero("Nyx", "vanguard", "2026-12-08")
+    _logs, outcome = apply_combat(brace5, keeper, "attack", Seq([0, 0]))
+    assert outcome == "continue"
+    _logs, outcome = apply_combat(brace5, keeper, "attack", Seq([0]))
+    assert keeper["charging"] is True and any("heavy page" in line for line in _logs)
+    _logs, outcome = apply_combat(brace5, keeper, "defend", Seq([0]))
+    assert any("heavy turn scrapes" in line for line in _logs)
+    grant_archivist(edge)
+    edge["glyph_stones"] = list(STONE_PATH)
+    assert all_stones(edge)
+    assert DECODED_LINE == "Nine stones: someone stands behind the watchers."
+    choice = new_state()
+    choice["hero"] = edge
+    choice["screen"] = "ending"
+    choice["cursor"] = 2
+    assert on_key(choice, KEY_ENTER, False)
+    assert edge["ending"] == "dig" and choice["screen"] == "banner"
+    assert STONE_HOOK in choice["banner"]
+    assert on_key(choice, KEY_ENTER, False)
+    assert choice["screen"] == "part2"
+    part = render(choice)
+    assert part.buf
+    assert on_key(choice, KEY_ENTER, False)
+    assert choice["screen"] == "title" and edge["ending"] == "dig"
+    old10 = make_hero("Nyx", "wedge", "2026-12-08")
+    old10["version"] = 9
+    for key in ("sysop_revealed", "latch_seated", "ending"):
+        old10.pop(key)
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
+        save_hero(old10)
+        lifted10, err = load_hero()
+        assert err is None and lifted10["version"] == 10
+        assert lifted10["sysop_revealed"] is False and lifted10["ending"] == ""
     os.environ.pop("SOL_ASCENT_SAVE", None)
 
     seeker = make_hero("Nyx", "wedge", "2026-12-08")
@@ -4995,7 +5559,7 @@ def self_test():
         os.environ["SOL_ASCENT_SAVE"] = os.path.join(tmp, "save.json")
         save_hero(old)
         lifted6, err = load_hero()
-        assert err is None and lifted6["version"] == 9
+        assert err is None and lifted6["version"] == 10
         assert lifted6["earth_unlocked"] is False and lifted6["home_lens"] is False
         assert lifted6["earth_item"] == "" and lifted6["earth_puzzles"] == []
     os.environ.pop("SOL_ASCENT_SAVE", None)
@@ -5124,7 +5688,7 @@ def self_test():
             legacy.pop("place", None)
             save_hero(legacy)
             migrated, err = load_hero()
-            assert err is None and migrated["version"] == 9
+            assert err is None and migrated["version"] == 10
             assert migrated["place"] == "mercury-1"
             assert migrated["earth_clue"] is False and migrated["drake"] == ""
             assert (migrated["mazes"]["mercury-1"]["x"], migrated["mazes"]["mercury-1"]["y"]) == (1, 1)
@@ -5139,7 +5703,7 @@ def self_test():
             del v2["place"]
             save_hero(v2)
             migrated, err = load_hero()
-            assert err is None and migrated["version"] == 9
+            assert err is None and migrated["version"] == 10
             assert migrated["totems"] == ["mercury-1"]
             assert "totem" not in migrated and "maze" not in migrated
 
