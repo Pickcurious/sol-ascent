@@ -4268,7 +4268,7 @@ def run_device(state):
         close_keyboard(kb)
 
 
-SHOTS = ("title.png", "class.png", "hub.png", "combat.png", "totem.png")
+SHOTS = ("title.png", "hub.png", "corridor.png", "boss.png", "jupiter.png", "totem.png")
 
 
 def _shot_hero():
@@ -4277,35 +4277,34 @@ def _shot_hero():
     return hero
 
 
-def _shot_scarab():
-    spec = next(item for item in ENEMIES if item["id"] == "scarab")
-    return spawn_enemy(spec)
-
-
 def dump_screenshots(directory):
     os.makedirs(directory, exist_ok=True)
     title = render(new_state())
     write_png(os.path.join(directory, "title.png"), title)
 
-    classes = new_state()
-    classes["screen"] = "class"
-    classes["name"] = "Nyx"
-    classes["cursor"] = 2
-    write_png(os.path.join(directory, "class.png"), render(classes))
-
     hub = new_state()
     hub["screen"] = "hub"
     hub["hero"] = _shot_hero()
+    grant_cinder(hub["hero"])
+    grant_veil(hub["hero"])
     hub["today"] = "2026-12-08"
+    hub["cursor"] = hub_items(hub["hero"]).index("Mars portal")
     write_png(os.path.join(directory, "hub.png"), render(hub))
 
-    combat = new_state()
-    combat["screen"] = "combat"
-    combat["hero"] = _shot_hero()
-    combat["today"] = "2026-12-08"
-    combat["enemy"] = _shot_scarab()
-    combat["log"] = ["A Brass Scarab stirs."]
-    write_png(os.path.join(directory, "combat.png"), render(combat))
+    corridor = _posed("venus-1", 4, 2, 1, "Yellow haze. The walls sweat.")
+    write_png(os.path.join(directory, "corridor.png"), render(corridor))
+
+    boss = new_state()
+    boss["hero"] = _shot_hero()
+    enter_floor(boss["hero"], "jupiter-12")
+    boss["today"] = "2026-12-08"
+    boss["screen"] = "combat"
+    boss["enemy"] = spawn_king()
+    boss["log"] = ["THE STORM KING fills the eye of the storm."]
+    write_png(os.path.join(directory, "boss.png"), render(boss))
+
+    jupiter = _posed("jupiter-1", 4, 2, 1, "Banded wind. The floor hums.")
+    write_png(os.path.join(directory, "jupiter.png"), render(jupiter))
 
     totem = new_state()
     totem["screen"] = "totem"
