@@ -3862,6 +3862,22 @@ def pack_pixel(r, g, b, channels, bpp):
     return value.to_bytes(bpp // 8, "little")
 
 
+def _read_fb_span(target, start, size):
+    reader = getattr(target, "read", None)
+    if reader is not None:
+        target.seek(start)
+        data = reader(size)
+        if data is not None and len(data) == size:
+            return bytearray(data)
+    try:
+        data = target[start:start + size]
+    except Exception:
+        return None
+    if data is None or len(data) != size:
+        return None
+    return bytearray(data)
+
+
 def blit_rgb(target, rgb, info):
     width = min(SCREEN_W, info["xres"])
     height = min(SCREEN_H, info["yres"])
@@ -3872,20 +3888,53 @@ def blit_rgb(target, rgb, info):
     pixel_bytes = bpp // 8
     line = info["line_length"]
     limit = info["smem_len"]
-    row = bytearray(width * pixel_bytes)
-    for y in range(height):
+    row_bytes = width * pixel_bytes
+    cache = {}
+
+    def packed_pixel(index):
+        key = (rgb[index], rgb[index + 1], rgb[index + 2])
+        packed = cache.get(key)
+        if packed is None:
+            packed = pack_pixel(key[0], key[1], key[2], channels, bpp)
+            cache[key] = packed
+        return packed
+
+    def pack_row(y):
         src = y * SCREEN_W * 3
+        row = bytearray(row_bytes)
         pos = 0
         for x in range(width):
-            i = src + x * 3
-            packed = pack_pixel(rgb[i], rgb[i + 1], rgb[i + 2], channels, bpp)
+            packed = packed_pixel(src + x * 3)
             row[pos:pos + pixel_bytes] = packed
             pos += pixel_bytes
+        return row
+
+    if height <= 0 or width <= 0:
+        return
+    start = y0 * line + x0 * pixel_bytes
+    end = (y0 + height - 1) * line + x0 * pixel_bytes + row_bytes
+    if start < 0 or end > limit or row_bytes > line:
+        raise OSError("framebuffer stride does not fit the screen")
+
+    if x0 == 0:
+        frame = bytearray(end - start)
+        pad = line - row_bytes
+        if pad:
+            existing = _read_fb_span(target, start, len(frame))
+            if existing is not None:
+                frame[:] = existing
+        for y in range(height):
+            row = pack_row(y)
+            offset = y * line
+            frame[offset:offset + row_bytes] = row
+        target.seek(start)
+        target.write(frame)
+        return
+
+    for y in range(height):
         dest = (y0 + y) * line + x0 * pixel_bytes
-        if dest < 0 or dest + pos > limit:
-            raise OSError("framebuffer stride does not fit the screen")
         target.seek(dest)
-        target.write(row)
+        target.write(pack_row(y))
 
 
 def _ioctl_const(direction, number, size):
@@ -3938,6 +3987,11 @@ class MemoryTarget:
 
     def seek(self, pos):
         self.pos = pos
+
+    def read(self, size):
+        data = bytes(self.buf[self.pos:self.pos + size])
+        self.pos += len(data)
+        return data
 
     def write(self, data):
         end = self.pos + len(data)
@@ -4867,6 +4921,83 @@ def self_test():
     blit_rgb(target, red.buf, info)
     assert target.buf[0:2] == b"\x00\xf8"
     assert pack_pixel(1, 2, 3, ((16, 8), (8, 8), (0, 8)), 32) == b"\x03\x02\x01\x00"
+
+    def blit_rgb_reference(dest, pixels, fb):
+        width = min(SCREEN_W, fb["xres"])
+        height = min(SCREEN_H, fb["yres"])
+        x0 = fb["xoffset"] + max(0, (fb["xres"] - SCREEN_W) // 2)
+        y0 = fb["yoffset"] + max(0, (fb["yres"] - SCREEN_H) // 2)
+        pixel_bytes = fb["bpp"] // 8
+        row = bytearray(width * pixel_bytes)
+        for y in range(height):
+            src = y * SCREEN_W * 3
+            pos = 0
+            for x in range(width):
+                i = src + x * 3
+                packed = pack_pixel(pixels[i], pixels[i + 1], pixels[i + 2], fb["channels"], fb["bpp"])
+                row[pos:pos + pixel_bytes] = packed
+                pos += pixel_bytes
+            dest.seek((y0 + y) * fb["line_length"] + x0 * pixel_bytes)
+            dest.write(row)
+
+    class CountingTarget:
+        def __init__(self, inner):
+            self.inner = inner
+            self.writes = 0
+
+        def seek(self, pos):
+            return self.inner.seek(pos)
+
+        def read(self, size):
+            return self.inner.read(size)
+
+        def write(self, data):
+            self.writes += 1
+            return self.inner.write(data)
+
+    frame = render(new_state())
+    expected = MemoryTarget(info["smem_len"])
+    blit_rgb_reference(expected, frame.buf, info)
+    counted = CountingTarget(MemoryTarget(info["smem_len"]))
+    blit_rgb(counted, frame.buf, info)
+    assert counted.writes == 1
+    assert counted.inner.buf == expected.buf
+
+    import io
+    import time
+    bio = io.BytesIO(b"\x00" * info["smem_len"])
+    bio_counted = CountingTarget(bio)
+    blit_rgb(bio_counted, frame.buf, info)
+    assert bio_counted.writes == 1
+    assert bio.getvalue() == bytes(expected.buf)
+
+    padded = dict(info)
+    padded["line_length"] = 320 * 2 + 8
+    padded["smem_len"] = padded["line_length"] * 170
+    padded_expected = MemoryTarget(padded["smem_len"])
+    padded_expected.buf[:] = b"\x11" * padded["smem_len"]
+    blit_rgb_reference(padded_expected, frame.buf, padded)
+    padded_counted = CountingTarget(MemoryTarget(padded["smem_len"]))
+    padded_counted.inner.buf[:] = b"\x11" * padded["smem_len"]
+    blit_rgb(padded_counted, frame.buf, padded)
+    assert padded_counted.writes == 1
+    assert padded_counted.inner.buf == padded_expected.buf
+
+    wide = dict(info)
+    wide["xres"] = 400
+    wide["line_length"] = 400 * 2
+    wide["smem_len"] = 400 * 170 * 2
+    wide_expected = MemoryTarget(wide["smem_len"])
+    blit_rgb_reference(wide_expected, frame.buf, wide)
+    wide_got = MemoryTarget(wide["smem_len"])
+    blit_rgb(wide_got, frame.buf, wide)
+    assert wide_got.buf == wide_expected.buf
+
+    started = time.perf_counter()
+    blit_rgb(MemoryTarget(info["smem_len"]), frame.buf, info)
+    packed_s = time.perf_counter() - started
+    assert packed_s < 0.25, packed_s
+    self_test.blit_seconds = packed_s
 
     icon = draw_icon()
     assert png_size(icon.png()) == (256, 256)
@@ -5856,12 +5987,16 @@ def self_test():
     allowed = {
         "json", "os", "struct", "sys", "zlib", "font", "mazes", "fcntl", "mmap",
         "select", "signal", "time", "ast", "tempfile", "datetime", "random",
-        "traceback",
+        "traceback", "io",
     }
     extra = set(modules) - allowed
     assert not extra, extra
 
-    print("self-test ok")
+    packed_s = getattr(self_test, "blit_seconds", None)
+    if packed_s is None:
+        print("self-test ok")
+    else:
+        print("self-test ok  blit_rgb {:.1f} ms".format(packed_s * 1000))
     return 0
 
 
