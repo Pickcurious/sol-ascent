@@ -1,7 +1,7 @@
 {
   "app_name": "Sol Ascent",
   "package_name": "sol-ascent",
-  "version": "1.0.1-1",
+  "version": "1.0.2-1",
   "bin_name": "sol-ascent",
   "description": "Retro BBS-door RPG for CardputerZero",
   "store": {
@@ -23,7 +23,7 @@
     "source_repo": "https://github.com/Pickcurious/sol-ascent",
     "author": {
       "github": "Pickcurious",
-      "display_name": "Patrick Danton"
+      "display_name": "Pickcurious"
     },
     "share_code": "SOLA",
     "permissions": {
