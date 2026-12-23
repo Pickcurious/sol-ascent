@@ -51,7 +51,7 @@ Version: ${VERSION}
 Section: games
 Priority: optional
 Architecture: ${ARCH}
-Maintainer: Patrick Danton <pickcurious@users.noreply.github.com>
+Maintainer: Pickcurious <pickcurious@users.noreply.github.com>
 Depends: python3
 Installed-Size: ${SIZE}
 Description: BBS-door RPG on CardputerZero
@@ -76,13 +76,13 @@ import tarfile
 deb = sys.argv[1]
 info = subprocess.check_output(["dpkg-deb", "-I", deb], text=True)
 listing = subprocess.check_output(["dpkg-deb", "-c", deb], text=True)
-for field in ("Architecture: arm64", "Depends: python3", "Package: sol-ascent", "Version: 1.0.1-1"):
+for field in ("Architecture: arm64", "Depends: python3", "Package: sol-ascent", "Version: 1.0.2-1"):
     if field not in info:
         raise SystemExit("control missing " + field)
 if "systemd" in listing:
     raise SystemExit("deb must not ship a systemd unit")
 maintainer = subprocess.check_output(["dpkg-deb", "-f", deb, "Maintainer"], text=True)
-if "pickcurious" not in maintainer.lower() and "Patrick Danton" not in maintainer:
+if "pickcurious" not in maintainer.lower():
     raise SystemExit("unexpected maintainer")
 for path in (
     "./usr/share/APPLaunch/applications/sol-ascent.desktop",

@@ -4792,14 +4792,14 @@ def _assert_store():
     root = os.path.dirname(HERE)
     manifest = json.load(open(os.path.join(root, "app-builder.json"), encoding="utf-8"))
     assert manifest["package_name"] == "sol-ascent"
-    assert manifest["version"] == "1.0.1-1"
+    assert manifest["version"] == "1.0.2-1"
     assert manifest["bin_name"] == "sol-ascent"
     store = manifest["store"]
     assert len(store["summary"].strip()) <= 80
     assert store["license"] == "MIT"
     assert store["categories"] == ["Games"]
     assert store["share_code"] == "SOLA"
-    assert store["author"]["display_name"] == "Patrick Danton"
+    assert store["author"]["display_name"] == "Pickcurious"
     assert store["author"]["github"] == "Pickcurious"
     assert store.get("source_repo") == "https://github.com/Pickcurious/sol-ascent"
     assert store["icon"] == "assets/sol-ascent.png"
